@@ -1,6 +1,6 @@
 # hhflix
 
-Web xem Hoạt Hình Trung Quốc (Donghua) giao diện Netflix, tích hợp trình phát HLS (`hls.js`) và Cloudflare Pages Functions (`/api/v1/*`).
+Web xem Hoạt Hình Trung Quốc (Donghua) giao diện Netflix, tích hợp trình phát HLS (`hls.js`) và Cloudflare Workers Static Assets (`/api/v1/*`).
 
 ## Chạy local
 
@@ -15,9 +15,9 @@ npm run dev
 npm run build
 ```
 
-## Deploy Cloudflare Pages
+## Deploy Cloudflare Workers Builds
 
+- **Project name:** `hhflix`
 - **Build command:** `npm run build`
-- **Build output directory:** `dist`
-- **Environment variable:** `NODE_VERSION=20`
-- **Functions:** tự động nhận `functions/api/v1/[[path]].js`
+- **Deploy command:** `npx wrangler deploy`
+- **Entrypoint & Assets:** `wrangler.jsonc` (`worker/index.mjs` + `dist/`)
