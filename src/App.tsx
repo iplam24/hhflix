@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { BrandLoader } from './components/BrandLoader';
 import { DevToolsGuard } from './components/DevToolsGuard';
 import { Footer } from './components/Footer';
 import { MovieDetailModal } from './components/MovieDetailModal';
@@ -35,11 +36,7 @@ const PolicyPage = lazy(() =>
 );
 
 function RouteFallback() {
-  return (
-    <div className="flex min-h-[75vh] items-center justify-center">
-      <div className="h-9 w-9 animate-spin rounded-full border-3 border-white/15 border-t-white" />
-    </div>
-  );
+  return <BrandLoader variant="section" className="min-h-[75vh]" />;
 }
 
 function AnimatedRoutes() {

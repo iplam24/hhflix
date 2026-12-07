@@ -205,6 +205,33 @@
   animation: pulseDot 1.6s ease-in-out infinite;
 }
 
+@keyframes brandSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-brandSpin {
+  animation: brandSpin 0.85s linear infinite;
+  will-change: transform;
+}
+
+@keyframes brandPulse {
+  0%, 100% {
+    opacity: 0.8;
+  }
+  50% {
+    opacity: 0.98;
+  }
+}
+
+.animate-brandPulse {
+  animation: brandPulse 2.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-kenburns,
   .animate-fadeIn,
@@ -213,6 +240,7 @@
   .animate-previewOut,
   .animate-heroFade,
   .animate-pulseDot,
+  .animate-brandPulse,
   .skeleton-shimmer::after {
     animation: none !important;
   }

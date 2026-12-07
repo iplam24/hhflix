@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
+import { BrandLoader } from '../components/BrandLoader';
 import { MovieCard } from '../components/MovieCard';
 import { useLanguage } from '../context/LanguageContext';
 import {
@@ -111,7 +112,7 @@ export function BrowsePage() {
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
             {headingTitle}
           </h1>
-          {pagination && !loading && (
+          {pagination && (
             <p className="mt-1 text-xs sm:text-sm text-neutral-400">
               {t.browse.foundPrefix}{' '}
               <strong className="text-neutral-200">
@@ -249,26 +250,7 @@ export function BrowsePage() {
         <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-5 text-sm text-red-300">
           {error}
         </div>
-      ) : loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {Array.from({ length: 12 }).map((_, i) => (
-            <div key={i} className="aspect-video rounded-lg skeleton-shimmer" />
-          ))}
-        </div>
-      ) : items.length === 0 ? (
-        <div className="rounded-xl border border-white/10 bg-[#11131A] py-16 text-center">
-          <p className="text-base font-semibold text-neutral-200">
-            {t.browse.emptyFilter}
-          </p>
-          <button
-            type="button"
-            onClick={resetFilters}
-            className="mt-4 rounded-lg bg-white px-5 py-2 text-sm font-bold text-black hover:bg-neutral-200 cursor-pointer"
-          >
-            {t.browse.viewAllMovies}
-          </button>
-        </div>
-      ) : (
+      ) : items.length > 0 ? (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
             {items.map((movie) => (
@@ -282,7 +264,7 @@ export function BrowsePage() {
             <div className="mt-10 flex items-center justify-center gap-3">
               <button
                 type="button"
-                disabled={page <= 1}
+                disabled={loading || page <= 1}
                 onClick={() => updateParam('page', String(page - 1))}
                 className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#11131A] px-3.5 py-2 text-sm font-medium text-white disabled:opacity-40 hover:bg-white/10 cursor-pointer disabled:cursor-not-allowed"
               >
@@ -296,7 +278,7 @@ export function BrowsePage() {
 
               <button
                 type="button"
-                disabled={page >= totalPages}
+                disabled={loading || page >= totalPages}
                 onClick={() => updateParam('page', String(page + 1))}
                 className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#11131A] px-3.5 py-2 text-sm font-medium text-white disabled:opacity-40 hover:bg-white/10 cursor-pointer disabled:cursor-not-allowed"
               >
@@ -305,7 +287,27 @@ export function BrowsePage() {
               </button>
             </div>
           )}
+
+          {loading && <BrandLoader variant="page-overlay" />}
         </>
+      ) : loading ? (
+        <>
+          <div className="min-h-[60vh]" />
+          <BrandLoader variant="page-overlay" />
+        </>
+      ) : (
+        <div className="rounded-xl border border-white/10 bg-[#11131A] py-16 text-center">
+          <p className="text-base font-semibold text-neutral-200">
+            {t.browse.emptyFilter}
+          </p>
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="mt-4 rounded-lg bg-white px-5 py-2 text-sm font-bold text-black hover:bg-neutral-200 cursor-pointer"
+          >
+            {t.browse.viewAllMovies}
+          </button>
+        </div>
       )}
     </main>
   );

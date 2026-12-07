@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Clock, Search, X } from 'lucide-react';
+import { BrandLoader } from '../components/BrandLoader';
 import { MovieCard } from '../components/MovieCard';
 import { useLanguage } from '../context/LanguageContext';
 import { fetchMovieList, searchMovies } from '../services/kkphim';
@@ -185,11 +186,7 @@ export function SearchPage() {
             {t.search.recommendedTitle}
           </h2>
           {loadingRecs ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-              {Array.from({ length: 8 }).map((_, i) => (
-                <div key={i} className="aspect-video rounded-lg skeleton-shimmer" />
-              ))}
-            </div>
+            <BrandLoader variant="section" className="min-h-[40vh]" />
           ) : recommended.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
               {recommended.map((movie) => (
@@ -208,20 +205,7 @@ export function SearchPage() {
         <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
           {error}
         </div>
-      ) : loading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="aspect-video rounded-lg skeleton-shimmer" />
-          ))}
-        </div>
-      ) : items.length === 0 ? (
-        <div className="rounded-xl border border-white/10 bg-[#11131A] py-14 text-center">
-          <p className="text-base font-semibold text-neutral-200">
-            {t.search.noResults} "{initialQ}".
-          </p>
-          <p className="mt-1 text-xs text-neutral-400">{t.search.noResultsHint}</p>
-        </div>
-      ) : (
+      ) : items.length > 0 ? (
         <>
           <p className="mb-4 text-sm text-neutral-400">
             {t.search.foundPrefix} <strong className="text-white">{items.length}</strong>{' '}
@@ -234,7 +218,20 @@ export function SearchPage() {
               </div>
             ))}
           </div>
+          {loading && <BrandLoader variant="page-overlay" />}
         </>
+      ) : loading ? (
+        <>
+          <div className="min-h-[50vh]" />
+          <BrandLoader variant="page-overlay" />
+        </>
+      ) : (
+        <div className="rounded-xl border border-white/10 bg-[#11131A] py-14 text-center">
+          <p className="text-base font-semibold text-neutral-200">
+            {t.search.noResults} "{initialQ}".
+          </p>
+          <p className="mt-1 text-xs text-neutral-400">{t.search.noResultsHint}</p>
+        </div>
       )}
     </main>
   );

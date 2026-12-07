@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, Play, Plus } from 'lucide-react';
+import { BrandLoader } from '../components/BrandLoader';
 import { EpisodePicker } from '../components/EpisodePicker';
 import { MovieRow } from '../components/MovieRow';
 import { useLanguage } from '../context/LanguageContext';
@@ -63,10 +64,10 @@ export function MovieDetailPage() {
     };
   }, [slug]);
 
-  if (loading) {
+  if (loading && !movie) {
     return (
       <main className="min-h-screen bg-[#090A0F] pt-20">
-        <div className="h-[52vh] w-full skeleton-shimmer" />
+        <BrandLoader variant="section" className="min-h-[72vh]" />
       </main>
     );
   }
@@ -103,6 +104,7 @@ export function MovieDetailPage() {
 
   return (
     <main className="min-h-screen bg-[#090A0F] pb-10">
+      {loading && <BrandLoader variant="page-overlay" />}
       {/* Cinematic Backdrop */}
       <div className="relative min-h-[58vh] w-full overflow-hidden pt-20 pb-10">
         {backdropUrl && (

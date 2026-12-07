@@ -8,6 +8,7 @@ import {
   Info,
   Plus,
 } from 'lucide-react';
+import { BrandLoader } from '../components/BrandLoader';
 import { EpisodePicker } from '../components/EpisodePicker';
 import { HlsPlayer } from '../components/HlsPlayer';
 import { MovieRow } from '../components/MovieRow';
@@ -164,10 +165,10 @@ export function WatchPage() {
     }
   }, [movie, currentEpisode, activeServer, activeServerIndex, savedProgress?.episodeSlug, saveProgress]);
 
-  if (loading) {
+  if (loading && !movie) {
     return (
       <main className="mx-auto min-h-screen max-w-[1400px] px-4 pt-20 pb-12 sm:px-8">
-        <div className="aspect-video w-full rounded-lg skeleton-shimmer" />
+        <BrandLoader variant="section" className="min-h-[70vh]" />
       </main>
     );
   }
@@ -191,6 +192,7 @@ export function WatchPage() {
 
   return (
     <main className="min-h-screen bg-[#090A0F] pt-20 pb-12">
+      {loading && <BrandLoader variant="page-overlay" />}
       <div className="mx-auto max-w-[1400px] px-4 sm:px-8">
         {/* Top bar */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">

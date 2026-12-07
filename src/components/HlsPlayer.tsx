@@ -17,6 +17,7 @@ import {
 import { useLanguage } from '../context/LanguageContext';
 import { useSecurity } from '../context/SecurityContext';
 import { formatTime } from '../utils/format';
+import { BrandLoader } from './BrandLoader';
 
 interface HlsPlayerProps {
   m3u8Url?: string;
@@ -566,9 +567,11 @@ export function HlsPlayer({
 
             {/* Buffering Spinner */}
             {buffering && !errorMsg && (
-              <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25">
-                <div className="h-12 w-12 animate-spin rounded-full border-4 border-white/20 border-t-white" />
-              </div>
+              <BrandLoader
+                variant="container"
+                size="sm"
+                className="bg-black/35 backdrop-blur-[1px]"
+              />
             )}
 
             {/* Animated center action feedback HUD */}

@@ -19,6 +19,7 @@ import { useWatchHistory } from '../hooks/useWatchHistory';
 import { useMovieModal } from '../context/ModalContext';
 import { useHoverPreview } from '../context/HoverPreviewContext';
 import { useLanguage } from '../context/LanguageContext';
+import { BrandLoader } from './BrandLoader';
 import { PreviewVideo } from './PreviewVideo';
 
 interface HeroBillboardProps {
@@ -192,8 +193,13 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
 
   if (loading || !current) {
     return (
-      <div className="relative h-[520px] sm:h-[600px] lg:h-[660px] w-full skeleton-shimmer bg-[#0E1017]">
-        <div className="absolute inset-0 bg-gradient-to-t from-[#090A0F] via-transparent to-black/50" />
+      <div className="relative h-[520px] sm:h-[600px] lg:h-[660px] w-full bg-[#090A0F]">
+        <BrandLoader
+          variant="container"
+          size="lg"
+          className="bg-transparent backdrop-blur-none"
+        />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#090A0F] via-transparent to-black/50" />
       </div>
     );
   }
