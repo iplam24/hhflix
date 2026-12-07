@@ -5,6 +5,7 @@ import type { MovieItem } from '../types/movie';
 import { getBackdropUrl, getPosterUrl } from '../utils/format';
 import { useMyList } from '../hooks/useMyList';
 import { useMovieModal } from '../context/ModalContext';
+import { useHoverPreview } from '../context/HoverPreviewContext';
 
 interface MovieCardProps {
   movie: MovieItem;
@@ -20,6 +21,7 @@ export const MovieCard = memo(function MovieCard({
   const navigate = useNavigate();
   const { isInMyList, toggleMyList } = useMyList();
   const { openMovieModal } = useMovieModal();
+  const { schedulePreview, cancelScheduledPreview, closePreview } = useHoverPreview();
   const [popKey, setPopKey] = useState(0);
   const saved = isInMyList(movie.slug);
 
@@ -97,7 +99,12 @@ export const MovieCard = memo(function MovieCard({
 
   return (
     <div
-      onClick={() => openMovieModal(movie)}
+      onClick={() => {
+        closePreview(true);
+        openMovieModal(movie);
+      }}
+      onMouseEnter={(e) => schedulePreview(movie, e.currentTarget)}
+      onMouseLeave={cancelScheduledPreview}
       className="card-shine group relative aspect-video w-[235px] sm:w-[270px] md:w-[295px] shrink-0 cursor-pointer overflow-hidden rounded-md bg-neutral-900 ring-1 ring-white/10 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:z-20 hover:scale-[1.05] hover:ring-[#E50914]/70 hover:shadow-[0_14px_34px_rgba(0,0,0,0.85)] will-change-transform"
     >
       {backdropSrc ? (

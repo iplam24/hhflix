@@ -6,6 +6,8 @@
     color: #ffffff;
     font-family: 'Be Vietnam Pro', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     scroll-behavior: smooth;
+    overflow-y: scroll;
+    scrollbar-gutter: stable;
   }
 
   body {
@@ -33,10 +35,9 @@
   display: none;
 }
 
-/* Row virtualization for smoother long-page scrolling */
+/* Keep row layout containment stable without dynamic height jumping */
 .row-cv {
-  content-visibility: auto;
-  contain-intrinsic-size: 260px;
+  contain: layout style;
 }
 
 /* Top 10 outlined Netflix rank number */
@@ -264,12 +265,77 @@
   transform: translateX(115%);
 }
 
+@keyframes previewIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes previewOut {
+  0% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.92) translateY(4px);
+  }
+}
+
+@keyframes heroFade {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes pulseDot {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.78);
+  }
+}
+
+.animate-previewIn {
+  animation: previewIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-previewOut {
+  animation: previewOut 0.18s cubic-bezier(0.4, 0, 1, 1) forwards;
+  will-change: transform, opacity;
+  pointer-events: none;
+}
+
+.animate-heroFade {
+  animation: heroFade 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-pulseDot {
+  animation: pulseDot 1.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-kenburns,
   .animate-heroItem,
   .animate-rowIn,
   .animate-pageIn,
   .animate-slideProgress,
+  .animate-previewIn,
+  .animate-previewOut,
+  .animate-heroFade,
+  .animate-pulseDot,
   .skeleton-shimmer::after {
     animation: none !important;
   }

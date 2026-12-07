@@ -34,6 +34,35 @@ interface QualityLevel {
   label: string;
 }
 
+type PictureMode = 'hd_plus' | 'cinema' | 'original';
+
+const PICTURE_MODE_KEY = 'hhflix_picture_mode';
+const PICTURE_MODES: {
+  id: PictureMode;
+  label: string;
+  shortLabel: string;
+  filter: string;
+}[] = [
+  {
+    id: 'hd_plus',
+    label: 'Siêu nét HD+',
+    shortLabel: 'HD+',
+    filter: 'url(#hhflix-sharpen) contrast(1.06) saturate(1.08)',
+  },
+  {
+    id: 'cinema',
+    label: 'Điện ảnh',
+    shortLabel: 'Cinema',
+    filter: 'url(#hhflix-sharpen) contrast(1.1) saturate(1.15) brightness(0.98)',
+  },
+  {
+    id: 'original',
+    label: 'Gốc',
+    shortLabel: 'Gốc',
+    filter: 'none',
+  },
+];
+
 const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2];
 
 export function HlsPlayer({
@@ -72,6 +101,17 @@ export function HlsPlayer({
   const [currentLevel, setCurrentLevel] = useState(-1);
   const [detectedRes, setDetectedRes] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pictureMode, setPictureMode] = useState<PictureMode>(() => {
+    try {
+      const saved = window.localStorage.getItem(PICTURE_MODE_KEY);
+      if (saved === 'hd_plus' || saved === 'cinema' || saved === 'original') {
+        return saved;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return 'hd_plus';
+  });
   const [controlsVisible, setControlsVisible] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -136,6 +176,11 @@ export function HlsPlayer({
         maxBufferLength: 30,
         fragLoadingTimeOut: 20000,
         manifestLoadingTimeOut: 15000,
+        abrEwmaDefaultEstimate: 6000000,
+        abrBandWidthFactor: 0.95,
+        abrBandWidthUpFactor: 0.85,
+        capLevelToPlayerSize: false,
+        startLevel: -1,
       });
       hlsRef.current = hls;
       hls.loadSource(m3u8Url);
@@ -144,6 +189,18 @@ export function HlsPlayer({
       hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
         if (destroyed) return;
         setBuffering(false);
+        if (data.levels.length > 1) {
+          let bestIdx = 0;
+          let bestScore = -1;
+          data.levels.forEach((lvl, idx) => {
+            const score = (lvl.height || 0) * 10000000 + (lvl.bitrate || 0);
+            if (score > bestScore) {
+              bestScore = score;
+              bestIdx = idx;
+            }
+          });
+          hls.startLevel = bestIdx;
+        }
         const mapped: QualityLevel[] = data.levels.map((lvl, idx) => ({
           index: idx,
           label: lvl.height ? `${lvl.height}p` : `Mức ${idx + 1}`,
@@ -368,6 +425,24 @@ export function HlsPlayer({
         : 'Auto'
       : levels[currentLevel]?.label || detectedRes || 'HD';
 
+  const activePictureConfig =
+    PICTURE_MODES.find((m) => m.id === pictureMode) ?? PICTURE_MODES[0];
+
+  const handlePictureModeChange = (next: PictureMode) => {
+    setPictureMode(next);
+    try {
+      window.localStorage.setItem(PICTURE_MODE_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const cyclePictureMode = () => {
+    const order: PictureMode[] = ['hd_plus', 'cinema', 'original'];
+    const next = order[(order.indexOf(pictureMode) + 1) % order.length];
+    handlePictureModeChange(next);
+  };
+
   if (isBlocked) {
     return (
       <div className="flex aspect-video w-full items-center justify-center rounded-lg bg-black ring-1 ring-white/10">
@@ -378,6 +453,17 @@ export function HlsPlayer({
 
   return (
     <div className="space-y-3">
+      <svg width="0" height="0" className="absolute pointer-events-none" aria-hidden="true">
+        <defs>
+          <filter id="hhflix-sharpen">
+            <feConvolveMatrix
+              order="3"
+              preserveAlpha="true"
+              kernelMatrix="0 -0.25 0 -0.25 2 -0.25 0 -0.25 0"
+            />
+          </filter>
+        </defs>
+      </svg>
       <div
         ref={containerRef}
         onMouseMove={scheduleHideControls}
@@ -471,6 +557,7 @@ export function HlsPlayer({
                   setNextCountdown(5);
                 }
               }}
+              style={{ filter: activePictureConfig.filter }}
               className="h-full w-full cursor-pointer bg-black object-contain"
             />
 
@@ -679,6 +766,19 @@ export function HlsPlayer({
 
                   <button
                     type="button"
+                    onClick={cyclePictureMode}
+                    title={`Chế độ hình ảnh: ${activePictureConfig.label} (bấm để đổi)`}
+                    className={`rounded px-2 py-0.5 text-[11px] font-bold tracking-wide transition cursor-pointer ${
+                      pictureMode === 'original'
+                        ? 'bg-white/10 text-neutral-300 hover:bg-white/20'
+                        : 'bg-[#E50914]/90 text-white hover:bg-[#E50914] shadow-sm'
+                    }`}
+                  >
+                    {activePictureConfig.shortLabel}
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => setSettingsOpen((v) => !v)}
                     title="Cài đặt chất lượng & tốc độ"
                     className="inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs font-semibold text-neutral-200 hover:bg-white/15 cursor-pointer"
@@ -758,6 +858,28 @@ export function HlsPlayer({
                             </p>
                           </div>
                         )}
+                      </div>
+
+                      <div className="mb-3">
+                        <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-neutral-400">
+                          Chất lượng hình ảnh
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {PICTURE_MODES.map((pm) => (
+                            <button
+                              key={pm.id}
+                              type="button"
+                              onClick={() => handlePictureModeChange(pm.id)}
+                              className={`rounded px-2 py-1 text-xs font-semibold cursor-pointer ${
+                                pictureMode === pm.id
+                                  ? 'bg-[#E50914] text-white'
+                                  : 'bg-white/10 text-neutral-300 hover:bg-white/20'
+                              }`}
+                            >
+                              {pm.label}
+                            </button>
+                          ))}
+                        </div>
                       </div>
 
                       <div>

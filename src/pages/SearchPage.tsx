@@ -1,18 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search } from 'lucide-react';
+import { Clock, Search, Sparkles, X } from 'lucide-react';
 import { MovieCard } from '../components/MovieCard';
-import { searchMovies } from '../services/kkphim';
+import { fetchMovieList, searchMovies } from '../services/kkphim';
 import type { MovieItem } from '../types/movie';
-
-const SUGGESTED_KEYWORDS = [
-  'Phàm Nhân Tu Tiên',
-  'Tiên Nghịch',
-  'Avengers',
-  'One Piece',
-  'Conan',
-  'Trò Chơi Con Mực',
-];
+import {
+  addRecentSearch,
+  clearRecentSearches,
+  getRecentSearches,
+  removeRecentSearch,
+  TRENDING_KEYWORDS,
+} from '../utils/recentSearches';
 
 export function SearchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -21,10 +19,33 @@ export function SearchPage() {
   const [items, setItems] = useState<MovieItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [recent, setRecent] = useState<string[]>(() => getRecentSearches());
+  const [recommended, setRecommended] = useState<MovieItem[]>([]);
+  const [loadingRecs, setLoadingRecs] = useState(true);
 
   useEffect(() => {
     setInput(initialQ);
   }, [initialQ]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingRecs(true);
+    fetchMovieList({ page: 1, limit: 12 })
+      .then((res) => {
+        if (!cancelled) {
+          setRecommended((res.items ?? []).slice(0, 8));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRecommended([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingRecs(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const trimmed = initialQ.trim();
@@ -52,7 +73,7 @@ export function SearchPage() {
         .finally(() => {
           if (!cancelled) setLoading(false);
         });
-    }, 260);
+    }, 240);
 
     return () => {
       cancelled = true;
@@ -60,19 +81,23 @@ export function SearchPage() {
     };
   }, [initialQ]);
 
-  const applyKeyword = (kw: string) => {
+  const applyKeyword = (kw: string, saveToRecent = false) => {
     setInput(kw);
-    setSearchParams(kw.trim() ? { q: kw.trim() } : {});
+    const trimmed = kw.trim();
+    setSearchParams(trimmed ? { q: trimmed } : {});
+    if (saveToRecent && trimmed) {
+      setRecent(addRecentSearch(trimmed));
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    applyKeyword(input);
+    applyKeyword(input, true);
   };
 
   return (
     <main className="mx-auto min-h-screen max-w-[1600px] px-4 pt-24 pb-12 sm:px-8 lg:px-12">
-      <div className="mb-8 max-w-2xl">
+      <div className="mb-8 max-w-3xl">
         <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
           Tìm kiếm phim
         </h1>
@@ -84,19 +109,70 @@ export function SearchPage() {
               value={input}
               onChange={(e) => applyKeyword(e.target.value)}
               placeholder="Nhập tên phim bộ, phim lẻ, hoạt hình..."
-              className="w-full rounded-md border border-white/20 bg-[#1b1b1b] py-3 pl-11 pr-4 text-sm sm:text-base text-white placeholder-neutral-500 outline-none focus:border-[#E50914]"
+              className="w-full rounded-md border border-white/20 bg-[#1b1b1b] py-3 pl-11 pr-10 text-sm sm:text-base text-white placeholder-neutral-500 outline-none focus:border-[#E50914]"
             />
+            {input && (
+              <button
+                type="button"
+                onClick={() => applyKeyword('')}
+                aria-label="Xóa từ khóa"
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 text-neutral-400 hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </div>
         </form>
 
+        {recent.length > 0 && (
+          <div className="mt-3.5 flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-neutral-400">
+              <Clock className="h-3.5 w-3.5" />
+              Gần đây:
+            </span>
+            {recent.map((term) => (
+              <div
+                key={term}
+                className="inline-flex items-center rounded-full border border-white/15 bg-white/5 text-xs text-neutral-200 hover:bg-white/15"
+              >
+                <button
+                  type="button"
+                  onClick={() => applyKeyword(term, true)}
+                  className="py-1 pl-3 pr-1.5 font-medium cursor-pointer"
+                >
+                  {term}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecent(removeRecentSearch(term))}
+                  aria-label={`Xóa "${term}"`}
+                  className="py-1 pr-2.5 text-neutral-400 hover:text-white cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={() => setRecent(clearRecentSearches())}
+              className="text-xs text-neutral-500 hover:text-white cursor-pointer"
+            >
+              Xóa hết
+            </button>
+          </div>
+        )}
+
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="text-xs text-neutral-500">Gợi ý:</span>
-          {SUGGESTED_KEYWORDS.map((kw) => (
+          <span className="inline-flex items-center gap-1 text-xs text-neutral-500">
+            <Sparkles className="h-3.5 w-3.5 text-[#E50914]" />
+            Gợi ý:
+          </span>
+          {TRENDING_KEYWORDS.map((kw) => (
             <button
               key={kw}
               type="button"
-              onClick={() => applyKeyword(kw)}
-              className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-neutral-300 hover:bg-white/15 hover:text-white cursor-pointer"
+              onClick={() => applyKeyword(kw, true)}
+              className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-neutral-300 transition-colors hover:border-[#E50914]/60 hover:bg-[#E50914]/15 hover:text-white cursor-pointer"
             >
               {kw}
             </button>
@@ -105,9 +181,28 @@ export function SearchPage() {
       </div>
 
       {!initialQ.trim() ? (
-        <div className="rounded-xl border border-white/10 bg-[#181818] py-14 text-center text-sm text-neutral-400">
-          Nhập từ khóa hoặc chọn gợi ý phía trên để tìm bộ phim bạn muốn xem.
-        </div>
+        <section className="space-y-4">
+          <h2 className="text-lg sm:text-xl font-bold text-white">Đề xuất xem ngay</h2>
+          {loadingRecs ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} className="aspect-video rounded-md skeleton-shimmer" />
+              ))}
+            </div>
+          ) : recommended.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+              {recommended.map((movie) => (
+                <div key={movie.slug} className="[&>div]:w-full">
+                  <MovieCard movie={movie} />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-white/10 bg-[#181818] py-14 text-center text-sm text-neutral-400">
+              Nhập từ khóa hoặc chọn gợi ý phía trên để tìm bộ phim bạn muốn xem.
+            </div>
+          )}
+        </section>
       ) : error ? (
         <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
           {error}
@@ -115,7 +210,7 @@ export function SearchPage() {
       ) : loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
           {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="aspect-video animate-pulse rounded-md bg-neutral-800/80" />
+            <div key={i} className="aspect-video rounded-md skeleton-shimmer" />
           ))}
         </div>
       ) : items.length === 0 ? (

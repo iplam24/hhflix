@@ -1,51 +1,58 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, Search, X } from 'lucide-react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Menu, X } from 'lucide-react';
 import { useMyList } from '../hooks/useMyList';
 import { InstallAppButton } from './InstallAppButton';
+import { NavbarSearch } from './NavbarSearch';
 
 export function Navbar() {
   const [scrolled, setScrolled] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [query, setQuery] = useState('');
   const [mobileOpen, setMobileOpen] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const navigate = useNavigate();
+  const progressBarRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const { myList } = useMyList();
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 36);
-    onScroll();
+    let rafId = 0;
+    const updateScrollState = () => {
+      rafId = 0;
+      const y = window.scrollY;
+      setScrolled(y > 36);
+      if (progressBarRef.current) {
+        if (y <= 4) {
+          progressBarRef.current.style.transform = 'scaleX(0)';
+          return;
+        }
+        const doc = document.documentElement;
+        const scrollable = Math.max(1, doc.scrollHeight - window.innerHeight);
+        const ratio = Math.min(1, Math.max(0, y / scrollable));
+        progressBarRef.current.style.transform = `scaleX(${ratio.toFixed(4)})`;
+      }
+    };
+    const onScroll = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(updateScrollState);
+      }
+    };
+    updateScrollState();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    window.addEventListener('resize', onScroll, { passive: true });
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => onScroll())
+        : null;
+    ro?.observe(document.body);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      ro?.disconnect();
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
   useEffect(() => {
     setMobileOpen(false);
   }, [location.pathname, location.search]);
-
-  useEffect(() => {
-    if (searchOpen) {
-      inputRef.current?.focus();
-    }
-  }, [searchOpen]);
-
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = query.trim();
-    if (!trimmed) return;
-    navigate(`/search?q=${encodeURIComponent(trimmed)}`);
-  };
-
-  const handleQueryChange = (val: string) => {
-    setQuery(val);
-    if (location.pathname === '/search') {
-      navigate(val.trim() ? `/search?q=${encodeURIComponent(val.trim())}` : '/search', {
-        replace: true,
-      });
-    }
-  };
 
   const browseList =
     location.pathname === '/browse'
@@ -74,6 +81,16 @@ export function Navbar() {
           : 'bg-gradient-to-b from-black/85 via-black/45 to-transparent'
       }`}
     >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 left-0 right-0 h-[2px] bg-white/5 overflow-hidden"
+      >
+        <div
+          ref={progressBarRef}
+          style={{ transform: 'scaleX(0)' }}
+          className="h-full w-full origin-left bg-[#E50914] shadow-[0_0_8px_rgba(229,9,20,0.75)] will-change-transform"
+        />
+      </div>
       <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between px-4 sm:px-8 lg:px-12">
         <div className="flex items-center gap-6 lg:gap-8">
           <Link to="/" className="flex items-baseline gap-2 group">
@@ -124,6 +141,9 @@ export function Navbar() {
                 </span>
               )}
             </NavLink>
+            <NavLink to="/policy" className={navLinkClass}>
+              Chính sách
+            </NavLink>
           </nav>
         </div>
 
@@ -132,58 +152,7 @@ export function Navbar() {
             <InstallAppButton />
           </div>
 
-          <form
-            onSubmit={handleSearchSubmit}
-            className={`flex items-center overflow-hidden rounded-sm transition-all duration-300 ${
-              searchOpen
-                ? 'w-48 sm:w-68 border border-white/60 bg-black/85 px-2.5 py-1.5'
-                : 'w-9 border border-transparent bg-transparent'
-            }`}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                if (searchOpen && !query.trim()) {
-                  setSearchOpen(false);
-                } else {
-                  setSearchOpen(true);
-                  inputRef.current?.focus();
-                }
-              }}
-              aria-label="Tìm kiếm phim"
-              className="flex h-7 w-7 shrink-0 items-center justify-center text-white hover:text-neutral-300 cursor-pointer"
-            >
-              <Search className="h-5 w-5" />
-            </button>
-
-            <input
-              ref={inputRef}
-              type="text"
-              value={query}
-              onChange={(e) => handleQueryChange(e.target.value)}
-              onBlur={() => {
-                if (!query.trim()) setSearchOpen(false);
-              }}
-              placeholder="Tìm phim bộ, phim lẻ, hoạt hình..."
-              className={`ml-1.5 w-full bg-transparent text-sm text-white placeholder-neutral-400 outline-none ${
-                searchOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
-              }`}
-            />
-
-            {searchOpen && query && (
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery('');
-                  inputRef.current?.focus();
-                }}
-                aria-label="Xóa từ khóa"
-                className="ml-1 text-neutral-400 hover:text-white cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </form>
+          <NavbarSearch />
 
           <button
             type="button"
@@ -237,6 +206,12 @@ export function Navbar() {
               className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
             >
               Danh sách của tôi ({myList.length})
+            </Link>
+            <Link
+              to="/policy"
+              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
+            >
+              Chính sách &amp; Miễn trừ
             </Link>
             <div className="pt-1">
               <InstallAppButton mobile />

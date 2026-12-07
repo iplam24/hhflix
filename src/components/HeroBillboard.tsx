@@ -1,5 +1,15 @@
-import { useEffect, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Info, Play, Plus } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Film,
+  Info,
+  Play,
+  Plus,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { MovieDetail, MovieItem } from '../types/movie';
 import { fetchMovieDetail } from '../services/kkphim';
@@ -7,6 +17,8 @@ import { getBackdropUrl } from '../utils/format';
 import { useMyList } from '../hooks/useMyList';
 import { useWatchHistory } from '../hooks/useWatchHistory';
 import { useMovieModal } from '../context/ModalContext';
+import { useHoverPreview } from '../context/HoverPreviewContext';
+import { PreviewVideo } from './PreviewVideo';
 
 interface HeroBillboardProps {
   movies: MovieItem[];
@@ -19,28 +31,54 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
   const [paused, setPaused] = useState(false);
   const [popKey, setPopKey] = useState(0);
   const [detailsMap, setDetailsMap] = useState<Record<string, MovieDetail>>({});
+  const [streamMap, setStreamMap] = useState<Record<string, string>>({});
+  const [prevBackdrop, setPrevBackdrop] = useState<string | null>(null);
+  const [heroInView, setHeroInView] = useState(true);
+  const [heroPreviewArmed, setHeroPreviewArmed] = useState(false);
+  const [previewEnabled, setPreviewEnabled] = useState(true);
+  const [heroMuted, setHeroMuted] = useState(true);
+
+  const heroSectionRef = useRef<HTMLElement | null>(null);
+  const parallaxRef = useRef<HTMLDivElement | null>(null);
+  const lastBackdropRef = useRef<string>('');
+
   const navigate = useNavigate();
   const { isInMyList, toggleMyList } = useMyList();
   const { getProgress } = useWatchHistory();
-  const { openMovieModal } = useMovieModal();
+  const { activeMovie, openMovieModal } = useMovieModal();
+  const { hasActiveHoverPreview } = useHoverPreview();
 
   const current = featured[activeIndex];
+  const currentDetail = current ? detailsMap[current.slug] : undefined;
+  const backdropUrl = current ? getBackdropUrl(currentDetail ?? current) : '';
 
   useEffect(() => {
-    if (featured.length <= 1 || paused) return;
+    if (featured.length <= 1 || paused || !heroMuted) return;
     const timer = window.setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % featured.length);
     }, 9000);
     return () => window.clearInterval(timer);
-  }, [featured.length, paused]);
+  }, [featured.length, paused, heroMuted]);
 
   useEffect(() => {
     if (!current || detailsMap[current.slug]) return;
     let cancelled = false;
     fetchMovieDetail(current.slug)
       .then((res) => {
-        if (!cancelled && res.movie) {
+        if (cancelled) return;
+        if (res.movie) {
           setDetailsMap((prev) => ({ ...prev, [current.slug]: res.movie }));
+        }
+        let firstM3u8 = '';
+        for (const srv of res.episodes || []) {
+          const ep = srv.server_data?.find((item) => Boolean(item.link_m3u8));
+          if (ep?.link_m3u8) {
+            firstM3u8 = ep.link_m3u8;
+            break;
+          }
+        }
+        if (firstM3u8) {
+          setStreamMap((prev) => ({ ...prev, [current.slug]: firstM3u8 }));
         }
       })
       .catch(() => {
@@ -51,19 +89,87 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
     };
   }, [current, detailsMap]);
 
+  // 750ms two-layer backdrop crossfade on slide change
+  useEffect(() => {
+    if (!backdropUrl || backdropUrl === lastBackdropRef.current) return;
+    if (lastBackdropRef.current) {
+      setPrevBackdrop(lastBackdropRef.current);
+      lastBackdropRef.current = backdropUrl;
+      const timer = window.setTimeout(() => setPrevBackdrop(null), 800);
+      return () => window.clearTimeout(timer);
+    }
+    lastBackdropRef.current = backdropUrl;
+  }, [backdropUrl]);
+
+  // Delay hero HLS preview start by 2.2s for snappy initial slide settle
+  useEffect(() => {
+    setHeroPreviewArmed(false);
+    if (!current?.slug || !previewEnabled) return;
+    const timer = window.setTimeout(() => {
+      setHeroPreviewArmed(true);
+    }, 2200);
+    return () => window.clearTimeout(timer);
+  }, [current?.slug, previewEnabled]);
+
+  // Pause hero video when hero section scrolls off screen
+  useEffect(() => {
+    const el = heroSectionRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) {
+          setHeroInView(entry.isIntersecting);
+        }
+      },
+      { threshold: 0.2 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [loading, current?.slug]);
+
+  // rAF-throttled vertical parallax without React re-renders
+  useEffect(() => {
+    let rafId = 0;
+    const updateParallax = () => {
+      rafId = 0;
+      if (!parallaxRef.current) return;
+      const offset = Math.min(window.scrollY * 0.16, 85);
+      parallaxRef.current.style.transform = `translate3d(0, ${offset.toFixed(1)}px, 0) scale(1.04)`;
+    };
+    const onScroll = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(updateParallax);
+      }
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
+
   if (loading || !current) {
     return (
-      <div className="relative h-[62vh] min-h-[430px] sm:h-[78vh] w-full skeleton-shimmer bg-neutral-900">
+      <div className="relative h-[64vh] min-h-[450px] sm:h-[82vh] max-h-[820px] w-full skeleton-shimmer bg-neutral-900">
         <div className="absolute inset-0 bg-gradient-to-t from-[#141414] via-transparent to-black/60" />
       </div>
     );
   }
 
-  const detail = detailsMap[current.slug];
-  const backdropUrl = getBackdropUrl(detail ?? current);
+  const detail = currentDetail;
   const saved = isInMyList(current.slug);
   const progress = getProgress(current.slug);
   const tmdbScore = detail?.tmdb?.vote_average ?? current.tmdb?.vote_average ?? 0;
+  const heroStreamUrl = streamMap[current.slug];
+  const shouldPlayHeroVideo = Boolean(
+    previewEnabled &&
+      heroPreviewArmed &&
+      heroStreamUrl &&
+      heroInView &&
+      !activeMovie &&
+      !hasActiveHoverPreview
+  );
 
   const handlePlay = () => {
     if (progress?.episodeSlug) {
@@ -75,20 +181,42 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
 
   return (
     <section
+      ref={heroSectionRef}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       className="relative h-[64vh] min-h-[450px] sm:h-[82vh] max-h-[820px] w-full overflow-hidden bg-[#141414]"
     >
-      {backdropUrl && (
-        <img
-          key={backdropUrl}
-          src={backdropUrl}
-          alt={current.name}
-          decoding="async"
-          fetchPriority="high"
-          className="absolute inset-0 h-full w-full object-cover object-center animate-kenburns"
+      {/* Parallax Backdrop Crossfade + Delayed HLS Preview */}
+      <div
+        ref={parallaxRef}
+        className="pointer-events-none absolute inset-0 scale-[1.04] will-change-transform"
+      >
+        {prevBackdrop && (
+          <img
+            src={prevBackdrop}
+            alt=""
+            aria-hidden="true"
+            decoding="async"
+            className="absolute inset-0 h-full w-full object-cover object-center"
+          />
+        )}
+        {backdropUrl && (
+          <img
+            key={backdropUrl}
+            src={backdropUrl}
+            alt={current.name}
+            decoding="async"
+            fetchPriority="high"
+            className="absolute inset-0 h-full w-full object-cover object-center animate-kenburns animate-heroFade"
+          />
+        )}
+        <PreviewVideo
+          src={heroStreamUrl}
+          active={shouldPlayHeroVideo}
+          muted={heroMuted}
+          className="absolute inset-0"
         />
-      )}
+      </div>
 
       {/* Netflix layered vignettes */}
       <div className="absolute inset-0 bg-gradient-to-r from-[#141414] via-[#141414]/65 to-transparent" />
@@ -180,56 +308,84 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
         </div>
       </div>
 
-      {/* Bottom-right slide controls with animated progress bar */}
-      {featured.length > 1 && (
-        <div className="absolute bottom-14 sm:bottom-20 right-4 sm:right-10 z-20 flex items-center gap-2.5">
+      {/* Bottom-right slide & live preview controls */}
+      <div className="absolute bottom-14 sm:bottom-20 right-4 sm:right-10 z-20 flex items-center gap-2.5">
+        <button
+          type="button"
+          onClick={() => setPreviewEnabled((prev) => !prev)}
+          aria-label={previewEnabled ? 'Tắt video preview nền' : 'Bật video preview nền'}
+          title={previewEnabled ? 'Tắt preview nền' : 'Bật preview nền'}
+          className={`flex h-8 w-8 items-center justify-center rounded-full border transition-all duration-200 hover:scale-110 cursor-pointer ${
+            previewEnabled
+              ? 'border-white/35 bg-black/55 text-white hover:border-white hover:bg-black/85'
+              : 'border-white/15 bg-black/40 text-neutral-400 hover:border-white/40 hover:text-white'
+          }`}
+        >
+          <Film className="h-3.5 w-3.5" />
+        </button>
+
+        {previewEnabled && heroStreamUrl && (
           <button
             type="button"
-            onClick={() =>
-              setActiveIndex((prev) => (prev - 1 + featured.length) % featured.length)
-            }
-            aria-label="Phim trước"
-            className="hidden sm:flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white/80 transition-transform duration-200 hover:scale-110 hover:bg-black/85 hover:text-white cursor-pointer"
+            onClick={() => setHeroMuted((prev) => !prev)}
+            aria-label={heroMuted ? 'Bật tiếng preview' : 'Tắt tiếng preview'}
+            title={heroMuted ? 'Bật tiếng' : 'Tắt tiếng'}
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-white/35 bg-black/55 text-white transition-all duration-200 hover:scale-110 hover:border-white hover:bg-black/85 cursor-pointer"
           >
-            <ChevronLeft className="h-4 w-4" />
+            {heroMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </button>
+        )}
 
-          <div className="flex items-center gap-1.5">
-            {featured.map((item, idx) => {
-              const active = idx === activeIndex;
-              return (
-                <button
-                  key={item.slug}
-                  type="button"
-                  onClick={() => setActiveIndex(idx)}
-                  aria-label={`Chọn ${item.name}`}
-                  className={`relative h-1.5 overflow-hidden rounded-full transition-all duration-300 cursor-pointer ${
-                    active ? 'w-9 bg-white/30' : 'w-2.5 bg-white/40 hover:bg-white/70'
-                  }`}
-                >
-                  {active && (
-                    <span
-                      key={`${activeIndex}-${paused}`}
-                      className={`absolute inset-0 rounded-full bg-[#E50914] ${
-                        paused ? '' : 'animate-slideProgress'
-                      }`}
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
+        {featured.length > 1 && (
+          <>
+            <button
+              type="button"
+              onClick={() =>
+                setActiveIndex((prev) => (prev - 1 + featured.length) % featured.length)
+              }
+              aria-label="Phim trước"
+              className="hidden sm:flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white/80 transition-transform duration-200 hover:scale-110 hover:bg-black/85 hover:text-white cursor-pointer"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveIndex((prev) => (prev + 1) % featured.length)}
-            aria-label="Phim tiếp theo"
-            className="hidden sm:flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white/80 transition-transform duration-200 hover:scale-110 hover:bg-black/85 hover:text-white cursor-pointer"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
-      )}
+            <div className="flex items-center gap-1.5">
+              {featured.map((item, idx) => {
+                const active = idx === activeIndex;
+                return (
+                  <button
+                    key={item.slug}
+                    type="button"
+                    onClick={() => setActiveIndex(idx)}
+                    aria-label={`Chọn ${item.name}`}
+                    className={`relative h-1.5 overflow-hidden rounded-full transition-all duration-300 cursor-pointer ${
+                      active ? 'w-9 bg-white/30' : 'w-2.5 bg-white/40 hover:bg-white/70'
+                    }`}
+                  >
+                    {active && (
+                      <span
+                        key={`${activeIndex}-${paused || !heroMuted}`}
+                        className={`absolute inset-0 rounded-full bg-[#E50914] ${
+                          paused || !heroMuted ? '' : 'animate-slideProgress'
+                        }`}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveIndex((prev) => (prev + 1) % featured.length)}
+              aria-label="Phim tiếp theo"
+              className="hidden sm:flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white/80 transition-transform duration-200 hover:scale-110 hover:bg-black/85 hover:text-white cursor-pointer"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </>
+        )}
+      </div>
     </section>
   );
 }

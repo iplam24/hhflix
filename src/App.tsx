@@ -4,6 +4,8 @@ import { DevToolsGuard } from './components/DevToolsGuard';
 import { Footer } from './components/Footer';
 import { MovieDetailModal } from './components/MovieDetailModal';
 import { Navbar } from './components/Navbar';
+import { NetflixHoverPreview } from './components/NetflixHoverPreview';
+import { HoverPreviewProvider } from './context/HoverPreviewContext';
 import { LibraryProvider } from './context/LibraryContext';
 import { ModalProvider } from './context/ModalContext';
 import { SecurityProvider } from './context/SecurityContext';
@@ -26,6 +28,9 @@ const SearchPage = lazy(() =>
 );
 const MyListPage = lazy(() =>
   import('./pages/MyListPage').then((m) => ({ default: m.MyListPage }))
+);
+const PolicyPage = lazy(() =>
+  import('./pages/PolicyPage').then((m) => ({ default: m.PolicyPage }))
 );
 
 function RouteFallback() {
@@ -50,6 +55,9 @@ function AnimatedRoutes() {
           <Route path="/watch/:slug/:epSlug" element={<WatchPage />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/my-list" element={<MyListPage />} />
+          <Route path="/policy" element={<PolicyPage />} />
+          <Route path="/chinh-sach" element={<PolicyPage />} />
+          <Route path="/disclaimer" element={<PolicyPage />} />
         </Routes>
       </Suspense>
     </div>
@@ -62,13 +70,16 @@ export default function App() {
       <LibraryProvider>
         <BrowserRouter>
           <ModalProvider>
-            <div className="flex min-h-screen flex-col bg-[#141414] text-white select-none">
-              <Navbar />
-              <AnimatedRoutes />
-              <Footer />
-              <MovieDetailModal />
-              <DevToolsGuard />
-            </div>
+            <HoverPreviewProvider>
+              <div className="flex min-h-screen flex-col bg-[#141414] text-white select-none">
+                <Navbar />
+                <AnimatedRoutes />
+                <Footer />
+                <MovieDetailModal />
+                <NetflixHoverPreview />
+                <DevToolsGuard />
+              </div>
+            </HoverPreviewProvider>
           </ModalProvider>
         </BrowserRouter>
       </LibraryProvider>
