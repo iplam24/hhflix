@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Menu, Search, X } from 'lucide-react';
 import { useMyList } from '../hooks/useMyList';
+import { InstallAppButton } from './InstallAppButton';
 
 export function Navbar() {
   const [scrolled, setScrolled] = useState(false);
@@ -123,6 +124,10 @@ export function Navbar() {
         </div>
 
         <div className="flex items-center gap-3">
+          <div className="hidden sm:block">
+            <InstallAppButton />
+          </div>
+
           <form
             onSubmit={handleSearchSubmit}
             className={`flex items-center overflow-hidden rounded-sm transition-all duration-300 ${
@@ -229,6 +234,9 @@ export function Navbar() {
             >
               Danh sách của tôi ({myList.length})
             </Link>
+            <div className="pt-1">
+              <InstallAppButton mobile />
+            </div>
           </nav>
         </div>
       )}
