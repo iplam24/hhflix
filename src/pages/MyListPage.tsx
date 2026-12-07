@@ -53,13 +53,13 @@ export function MyListPage() {
               Danh sách của bạn đang trống.
             </p>
             <p className="mt-1 text-xs text-neutral-400">
-              Bấm nút "+" trên bất kỳ bộ hoạt hình nào để lưu lại xem sau.
+              Bấm nút "+" trên bất kỳ bộ phim nào để lưu lại xem sau.
             </p>
             <Link
               to="/browse"
               className="mt-4 inline-block rounded-md bg-[#E50914] px-5 py-2 text-sm font-bold text-white hover:bg-[#c80812]"
             >
-              Khám phá Donghua
+              Khám phá kho phim
             </Link>
           </div>
         ) : (
@@ -72,7 +72,7 @@ export function MyListPage() {
                     slug: item.slug,
                     name: item.name,
                     origin_name: item.origin_name,
-                    type: 'hoathinh',
+                    type: 'movie',
                     thumb_url: item.thumb_url,
                     poster_url: item.poster_url,
                     year: item.year,

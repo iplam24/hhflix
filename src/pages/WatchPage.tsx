@@ -352,7 +352,7 @@ export function WatchPage() {
 
       {related.length > 0 && (
         <div className="mt-8">
-          <MovieRow title="Hoạt hình liên quan" movies={related} />
+          <MovieRow title="Có thể bạn cũng thích" movies={related} />
         </div>
       )}
     </main>

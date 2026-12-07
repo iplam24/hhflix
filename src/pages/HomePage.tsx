@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ContinueWatchingRow } from '../components/ContinueWatchingRow';
 import { HeroBillboard } from '../components/HeroBillboard';
 import { MovieRow } from '../components/MovieRow';
-import { fetchDonghuaList, fetchMergedCategories } from '../services/kkphim';
+import { fetchMovieList } from '../services/kkphim';
 import type { MovieItem } from '../types/movie';
 
 interface RowState {
@@ -15,12 +15,14 @@ const initialRow: RowState = { items: [], loading: true, error: null };
 
 export function HomePage() {
   const [latest, setLatest] = useState<RowState>(initialRow);
-  const [xianxia, setXianxia] = useState<RowState>(initialRow);
-  const [adventure, setAdventure] = useState<RowState>(initialRow);
-  const [action, setAction] = useState<RowState>(initialRow);
+  const [series, setSeries] = useState<RowState>(initialRow);
+  const [singleMovies, setSingleMovies] = useState<RowState>(initialRow);
+  const [donghua, setDonghua] = useState<RowState>(initialRow);
+  const [korean, setKorean] = useState<RowState>(initialRow);
+  const [usuk, setUsuk] = useState<RowState>(initialRow);
+  const [anime, setAnime] = useState<RowState>(initialRow);
   const [dubbed, setDubbed] = useState<RowState>(initialRow);
-  const [comedy, setComedy] = useState<RowState>(initialRow);
-  const [wuxia, setWuxia] = useState<RowState>(initialRow);
+  const [action, setAction] = useState<RowState>(initialRow);
 
   useEffect(() => {
     let cancelled = false;
@@ -43,48 +45,51 @@ export function HomePage() {
       }
     };
 
+    loadRow(() => fetchMovieList({ page: 1, limit: 16 }).then((r) => r.items), setLatest);
     loadRow(
-      () => fetchDonghuaList({ page: 1, limit: 15 }).then((r) => r.items),
-      setLatest
+      () => fetchMovieList({ list: 'phim-bo', page: 1, limit: 18 }).then((r) => r.items),
+      setSeries
+    );
+    loadRow(
+      () => fetchMovieList({ list: 'phim-le', page: 1, limit: 18 }).then((r) => r.items),
+      setSingleMovies
     );
     loadRow(
       () =>
-        fetchDonghuaList({ category: 'vien-tuong', page: 1, limit: 18 }).then(
-          (r) => r.items
-        ),
-      setXianxia
+        fetchMovieList({
+          list: 'hoat-hinh',
+          country: 'trung-quoc',
+          page: 1,
+          limit: 18,
+        }).then((r) => r.items),
+      setDonghua
+    );
+    loadRow(
+      () => fetchMovieList({ country: 'han-quoc', page: 1, limit: 18 }).then((r) => r.items),
+      setKorean
+    );
+    loadRow(
+      () => fetchMovieList({ country: 'au-my', page: 1, limit: 18 }).then((r) => r.items),
+      setUsuk
     );
     loadRow(
       () =>
-        fetchDonghuaList({ category: 'phieu-luu', page: 1, limit: 18 }).then(
-          (r) => r.items
-        ),
-      setAdventure
+        fetchMovieList({
+          list: 'hoat-hinh',
+          country: 'nhat-ban',
+          page: 1,
+          limit: 18,
+        }).then((r) => r.items),
+      setAnime
     );
     loadRow(
       () =>
-        fetchDonghuaList({ category: 'hanh-dong', page: 1, limit: 18 }).then(
-          (r) => r.items
-        ),
-      setAction
-    );
-    loadRow(
-      () =>
-        fetchDonghuaList({ sort_lang: 'thuyet-minh', page: 1, limit: 18 }).then(
-          (r) => r.items
-        ),
+        fetchMovieList({ list: 'phim-thuyet-minh', page: 1, limit: 18 }).then((r) => r.items),
       setDubbed
     );
     loadRow(
-      () =>
-        fetchDonghuaList({ category: 'hai-huoc', page: 1, limit: 18 }).then(
-          (r) => r.items
-        ),
-      setComedy
-    );
-    loadRow(
-      () => fetchMergedCategories(['co-trang', 'vo-thuat'], 14),
-      setWuxia
+      () => fetchMovieList({ category: 'hanh-dong', page: 1, limit: 18 }).then((r) => r.items),
+      setAction
     );
 
     return () => {
@@ -100,60 +105,76 @@ export function HomePage() {
         <ContinueWatchingRow />
 
         <MovieRow
-          title="Top 10 Hoạt Hình Trung Quốc Mới Cập Nhật"
+          title="Top 10 Phim Mới Cập Nhật"
           movies={latest.items.slice(0, 10)}
           loading={latest.loading}
           error={latest.error}
-          viewAllTo="/browse"
+          viewAllTo="/latest"
           variant="top10"
         />
 
         <MovieRow
-          title="Tiên Hiệp & Viễn Tưởng"
-          movies={xianxia.items}
-          loading={xianxia.loading}
-          error={xianxia.error}
-          viewAllTo="/browse?category=vien-tuong"
+          title="Phim Bộ Mới Nhất"
+          movies={series.items}
+          loading={series.loading}
+          error={series.error}
+          viewAllTo="/browse?list=phim-bo"
         />
 
         <MovieRow
-          title="Phiêu Lưu & Kỳ Ảo"
-          movies={adventure.items}
-          loading={adventure.loading}
-          error={adventure.error}
-          viewAllTo="/browse?category=phieu-luu"
+          title="Phim Lẻ Tuyển Chọn"
+          movies={singleMovies.items}
+          loading={singleMovies.loading}
+          error={singleMovies.error}
+          viewAllTo="/browse?list=phim-le"
         />
 
         <MovieRow
-          title="Hành Động & Chiến Đấu"
+          title="Hoạt Hình Trung Quốc (Donghua)"
+          movies={donghua.items}
+          loading={donghua.loading}
+          error={donghua.error}
+          viewAllTo="/browse?list=hoat-hinh&country=trung-quoc"
+        />
+
+        <MovieRow
+          title="Phim Hàn Quốc Hot"
+          movies={korean.items}
+          loading={korean.loading}
+          error={korean.error}
+          viewAllTo="/browse?country=han-quoc"
+        />
+
+        <MovieRow
+          title="Bom Tấn Âu Mỹ"
+          movies={usuk.items}
+          loading={usuk.loading}
+          error={usuk.error}
+          viewAllTo="/browse?country=au-my"
+        />
+
+        <MovieRow
+          title="Anime Nhật Bản"
+          movies={anime.items}
+          loading={anime.loading}
+          error={anime.error}
+          viewAllTo="/browse?list=hoat-hinh&country=nhat-ban"
+        />
+
+        <MovieRow
+          title="Phim Thuyết Minh"
+          movies={dubbed.items}
+          loading={dubbed.loading}
+          error={dubbed.error}
+          viewAllTo="/browse?list=phim-thuyet-minh"
+        />
+
+        <MovieRow
+          title="Hành Động & Kịch Tính"
           movies={action.items}
           loading={action.loading}
           error={action.error}
           viewAllTo="/browse?category=hanh-dong"
-        />
-
-        <MovieRow
-          title="Bản Thuyết Minh"
-          movies={dubbed.items}
-          loading={dubbed.loading}
-          error={dubbed.error}
-          viewAllTo="/browse?lang=thuyet-minh"
-        />
-
-        <MovieRow
-          title="Hài Hước & Giải Trí"
-          movies={comedy.items}
-          loading={comedy.loading}
-          error={comedy.error}
-          viewAllTo="/browse?category=hai-huoc"
-        />
-
-        <MovieRow
-          title="Cổ Trang & Võ Thuật"
-          movies={wuxia.items}
-          loading={wuxia.loading}
-          error={wuxia.error}
-          viewAllTo="/browse?category=co-trang"
         />
       </div>
     </main>

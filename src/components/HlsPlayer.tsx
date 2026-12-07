@@ -771,7 +771,7 @@ export function HlsPlayer({
           </span>
           {mode === 'embed' && (
             <p className="text-[11px] text-neutral-400">
-              Server ra tập sớm dùng player nhúng ngoài (nếu hiện thông báo AdBlock, bạn có thể tạm tắt trình chặn quảng cáo hoặc đổi sang server <strong className="text-neutral-200">Không QC • HLS</strong>).
+              Trình phát nhúng dự phòng (Không QC). Bạn có thể chuyển lại HLS Player bất kỳ lúc nào.
             </p>
           )}
         </div>

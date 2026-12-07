@@ -1,10 +1,19 @@
 const PHIMAPI_BASE = 'https://phimapi.com';
 const PHIMAPI_CDN = 'https://phimimg.com';
-const NGUONC_BASE = 'https://phim.nguonc.com/api';
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_MAX_REQ = 120;
+
+const VALID_LIST_SLUGS = new Set([
+  'phim-bo',
+  'phim-le',
+  'hoat-hinh',
+  'tv-shows',
+  'phim-thuyet-minh',
+  'phim-long-tieng',
+  'phim-vietsub',
+]);
 
 const memoryCache = new Map();
 const inflightRequests = new Map();
@@ -33,10 +42,12 @@ async function fetchJsonCached(url) {
       throw new Error(`Upstream error ${res.status}`);
     }
     const json = await res.json();
-    memoryCache.set(url, {
-      expiresAt: Date.now() + CACHE_TTL_MS,
-      value: json,
-    });
+    if (json && json.status !== false && json.status !== 'false') {
+      memoryCache.set(url, {
+        expiresAt: Date.now() + CACHE_TTL_MS,
+        value: json,
+      });
+    }
     return json;
   })();
 
@@ -72,66 +83,12 @@ function stripHtml(html) {
     .trim();
 }
 
-function slugifyVi(input) {
-  return String(input || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-}
-
-function extractEpisodeNumber(text) {
-  if (!text) return 0;
-  const matches = String(text).match(/\d+/g);
-  if (!matches || matches.length === 0) return 0;
-  const nums = matches.map((m) => Number.parseInt(m, 10)).filter(Number.isFinite);
-  return nums.length > 0 ? Math.max(...nums) : 0;
-}
-
-function formatEpisodeName(rawName) {
-  const trimmed = String(rawName || '').trim();
-  if (/^\d+$/.test(trimmed)) {
-    return `Tập ${trimmed}`;
-  }
-  return trimmed;
-}
-
 function normalizePhimApiItem(item, cdn) {
   return {
     ...item,
     poster_url: resolveImageUrl(item.poster_url, cdn),
     thumb_url: resolveImageUrl(item.thumb_url, cdn),
   };
-}
-
-function isPhimApiChineseDonghua(item) {
-  if (!item || item.type !== 'hoathinh') return false;
-  if (Array.isArray(item.country) && item.country.length > 0) {
-    return item.country.some((c) => c.slug === 'trung-quoc');
-  }
-  return true;
-}
-
-function findNguonCGroup(category, groupName) {
-  if (!category || typeof category !== 'object') return [];
-  const target = groupName.toLowerCase();
-  for (const entry of Object.values(category)) {
-    if (entry?.group?.name?.toLowerCase() === target) {
-      return Array.isArray(entry.list) ? entry.list : [];
-    }
-  }
-  return [];
-}
-
-function isNguonCChineseDonghua(rawMovie) {
-  const countries = findNguonCGroup(rawMovie.category, 'Quốc gia');
-  const genres = findNguonCGroup(rawMovie.category, 'Thể loại');
-  const isChina = countries.some((c) => slugifyVi(c.name) === 'trung-quoc');
-  const isAnimation = genres.some((g) => slugifyVi(g.name) === 'hoat-hinh');
-  return isChina && isAnimation;
 }
 
 function formatAudioLabel(rawServerName) {
@@ -141,28 +98,86 @@ function formatAudioLabel(rawServerName) {
   return 'Vietsub';
 }
 
-async function fetchPhimApiCatalog(searchParams) {
-  const upstreamParams = new URLSearchParams();
-  upstreamParams.set('country', 'trung-quoc');
-  upstreamParams.set('page', searchParams.get('page') || '1');
-  upstreamParams.set('limit', searchParams.get('limit') || '24');
+function mapLangToListSlug(sortLang) {
+  if (sortLang === 'thuyet-minh') return 'phim-thuyet-minh';
+  if (sortLang === 'long-tieng') return 'phim-long-tieng';
+  if (sortLang === 'vietsub') return 'phim-vietsub';
+  return '';
+}
 
-  for (const key of ['category', 'year', 'sort_field', 'sort_type', 'sort_lang']) {
-    const val = searchParams.get(key);
-    if (val) upstreamParams.set(key, val);
+async function fetchPhimApiCatalog(searchParams) {
+  const page = Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1);
+  const limit = Math.min(64, Math.max(10, Number.parseInt(searchParams.get('limit') || '24', 10) || 24));
+
+  const list = (searchParams.get('list') || '').trim();
+  const category = (searchParams.get('category') || '').trim();
+  const country = (searchParams.get('country') || '').trim();
+  const year = (searchParams.get('year') || '').trim();
+  const sortField = (searchParams.get('sort_field') || '').trim();
+  const sortType = (searchParams.get('sort_type') || '').trim();
+  const sortLang = (searchParams.get('sort_lang') || '').trim();
+
+  const query = new URLSearchParams();
+  query.set('page', String(page));
+  query.set('limit', String(limit));
+  if (sortField) query.set('sort_field', sortField);
+  if (sortType) query.set('sort_type', sortType);
+
+  let endpointPath = '';
+
+  if (VALID_LIST_SLUGS.has(list)) {
+    endpointPath = `/v1/api/danh-sach/${encodeURIComponent(list)}`;
+    if (category) query.set('category', category);
+    if (country) query.set('country', country);
+    if (year) query.set('year', year);
+    if (sortLang) query.set('sort_lang', sortLang);
+  } else if (category) {
+    endpointPath = `/v1/api/the-loai/${encodeURIComponent(category)}`;
+    if (country) query.set('country', country);
+    if (year) query.set('year', year);
+    if (sortLang) query.set('sort_lang', sortLang);
+  } else if (country) {
+    endpointPath = `/v1/api/quoc-gia/${encodeURIComponent(country)}`;
+    if (year) query.set('year', year);
+    if (sortLang) query.set('sort_lang', sortLang);
+  } else if (year) {
+    endpointPath = `/v1/api/nam/${encodeURIComponent(year)}`;
+    if (sortLang) query.set('sort_lang', sortLang);
+  } else if (sortLang && mapLangToListSlug(sortLang)) {
+    endpointPath = `/v1/api/danh-sach/${mapLangToListSlug(sortLang)}`;
   }
 
-  const url = `${PHIMAPI_BASE}/v1/api/danh-sach/hoat-hinh?${upstreamParams.toString()}`;
+  // Default all latest movies across the full 30k+ catalog
+  if (!endpointPath) {
+    const url = `${PHIMAPI_BASE}/danh-sach/phim-moi-cap-nhat-v3?page=${page}`;
+    const raw = await fetchJsonCached(url);
+    const cdn = raw?.pathImage || PHIMAPI_CDN;
+    const rawItems = Array.isArray(raw?.items) ? raw.items : [];
+    const items = rawItems.slice(0, limit).map((it) => normalizePhimApiItem(it, cdn));
+    const pag = raw?.pagination || {};
+    const totalItems = pag.totalItems ?? items.length;
+    const totalItemsPerPage = pag.totalItemsPerPage ?? 24;
+    const totalPages = pag.totalPages ?? Math.max(1, Math.ceil(totalItems / Math.max(1, totalItemsPerPage)));
+
+    return {
+      items,
+      cdnDomain: '',
+      pagination: {
+        totalItems,
+        totalItemsPerPage,
+        currentPage: pag.currentPage ?? page,
+        totalPages,
+      },
+    };
+  }
+
+  const url = `${PHIMAPI_BASE}${endpointPath}?${query.toString()}`;
   const raw = await fetchJsonCached(url);
   const cdn = raw?.data?.APP_DOMAIN_CDN_IMAGE || PHIMAPI_CDN;
-  const rawItems = raw?.data?.items ?? [];
-  const items = rawItems
-    .filter(isPhimApiChineseDonghua)
-    .map((it) => normalizePhimApiItem(it, cdn));
+  const rawItems = Array.isArray(raw?.data?.items) ? raw.data.items : [];
+  const items = rawItems.map((it) => normalizePhimApiItem(it, cdn));
 
   const rawPag = raw?.data?.params?.pagination;
-  const limit = Number.parseInt(upstreamParams.get('limit') || '24', 10) || 24;
-  const page = Number.parseInt(upstreamParams.get('page') || '1', 10) || 1;
   const totalItems = rawPag?.totalItems ?? items.length;
   const totalItemsPerPage = rawPag?.totalItemsPerPage ?? limit;
   const totalPages = Math.max(1, Math.ceil(totalItems / Math.max(1, totalItemsPerPage)));
@@ -180,7 +195,7 @@ async function fetchPhimApiCatalog(searchParams) {
   };
 }
 
-async function fetchPhimApiDetail(slug) {
+async function handleTitleDetail(slug) {
   const url = `${PHIMAPI_BASE}/phim/${encodeURIComponent(slug)}`;
   const raw = await fetchJsonCached(url);
   if (!raw?.status || !raw?.movie) return null;
@@ -194,172 +209,25 @@ async function fetchPhimApiDetail(slug) {
 
   const episodes = (raw.episodes ?? [])
     .map((srv) => ({
-      rawName: srv.server_name,
       audioLabel: formatAudioLabel(srv.server_name),
       server_data: (srv.server_data ?? []).filter(
         (ep) => Boolean(ep?.link_m3u8?.trim()) || Boolean(ep?.link_embed?.trim())
       ),
     }))
-    .filter((srv) => srv.server_data.length > 0);
-
-  return { movie, episodes };
-}
-
-async function fetchNguonCDetail(slug) {
-  try {
-    const url = `${NGUONC_BASE}/film/${encodeURIComponent(slug)}`;
-    const raw = await fetchJsonCached(url);
-    if (raw?.status !== 'success' || !raw?.movie) return null;
-
-    const m = raw.movie;
-    const genres = findNguonCGroup(m.category, 'Thể loại').map((g) => ({
-      id: g.id,
-      name: g.name,
-      slug: slugifyVi(g.name),
-    }));
-    const countries = findNguonCGroup(m.category, 'Quốc gia').map((c) => ({
-      id: c.id,
-      name: c.name,
-      slug: slugifyVi(c.name),
-    }));
-    const yearList = findNguonCGroup(m.category, 'Năm');
-    const parsedYear = yearList[0]?.name ? Number.parseInt(yearList[0].name, 10) : undefined;
-
-    // NguonC swaps thumb_url (portrait) and poster_url (landscape)
-    const portraitUrl = m.thumb_url || m.poster_url || '';
-    const landscapeUrl = m.poster_url || m.thumb_url || '';
-
-    const movie = {
-      _id: m.id,
-      name: m.name,
-      slug: m.slug,
-      origin_name: m.original_name || '',
-      type: 'hoathinh',
-      poster_url: portraitUrl,
-      thumb_url: landscapeUrl,
-      time: m.time,
-      episode_current: m.current_episode,
-      episode_total: m.total_episodes ? String(m.total_episodes) : undefined,
-      quality: m.quality,
-      lang: m.language,
-      year: Number.isFinite(parsedYear) ? parsedYear : undefined,
-      category: genres,
-      country: countries,
-      content: stripHtml(m.description),
-      actor: m.casts ? m.casts.split(',').map((s) => s.trim()).filter(Boolean) : [],
-      director: m.director ? m.director.split(',').map((s) => s.trim()).filter(Boolean) : [],
-      modified: m.modified ? { time: m.modified } : undefined,
-    };
-
-    const episodes = (m.episodes ?? [])
-      .map((srv) => {
-        const items = (srv.items ?? [])
-          .map((it) => ({
-            name: formatEpisodeName(it.name),
-            slug: it.slug,
-            filename: it.name,
-            link_embed: it.embed?.trim() || '',
-            link_m3u8: it.m3u8?.trim() || '',
-          }))
-          .filter((ep) => Boolean(ep.link_embed) || Boolean(ep.link_m3u8));
-
-        return {
-          rawName: srv.server_name,
-          audioLabel: formatAudioLabel(srv.server_name),
-          server_data: items,
-        };
-      })
-      .filter((srv) => srv.server_data.length > 0);
-
-    return {
-      isChineseDonghua: isNguonCChineseDonghua(m),
-      movie,
-      episodes,
-    };
-  } catch {
-    return null;
-  }
-}
-
-async function searchNguonC(keyword) {
-  try {
-    const url = `${NGUONC_BASE}/films/search?keyword=${encodeURIComponent(keyword)}`;
-    const raw = await fetchJsonCached(url);
-    return Array.isArray(raw?.items) ? raw.items : [];
-  } catch {
-    return [];
-  }
-}
-
-/**
- * Always puts Ad-Free HLS servers first (VIP 1 • Không QC • HLS),
- * followed by Embed servers labeled clearly (Ra tập sớm • Embed or Dự phòng • Embed).
- */
-function brandServers(phimServers, nguonServers, nguonCHasNewer) {
-  const brand = (servers, startVip, tag) =>
-    servers.map((srv, idx) => ({
-      server_name: `VIP ${startVip + idx} • ${srv.audioLabel} (${tag})`,
+    .filter((srv) => srv.server_data.length > 0)
+    .map((srv, idx) => ({
+      server_name: `VIP ${idx + 1} • ${srv.audioLabel} (Không QC • HLS)`,
       server_data: srv.server_data,
     }));
 
-  if (phimServers.length === 0) {
-    return brand(nguonServers, 1, 'Ra tập sớm • Embed');
-  }
-
-  const hlsTagged = brand(phimServers, 1, 'Không QC • HLS');
-  const embedTag = nguonCHasNewer ? 'Ra tập sớm • Embed' : 'Dự phòng • Embed';
-  const embedTagged = brand(nguonServers, hlsTagged.length + 1, embedTag);
-  return [...hlsTagged, ...embedTagged];
-}
-
-async function handleTitleDetail(slug) {
-  const [phimRes, nguonRes] = await Promise.allSettled([
-    fetchPhimApiDetail(slug),
-    fetchNguonCDetail(slug),
-  ]);
-
-  const phim = phimRes.status === 'fulfilled' ? phimRes.value : null;
-  const nguon = nguonRes.status === 'fulfilled' ? nguonRes.value : null;
-
-  if (!phim && !nguon) {
-    return null;
-  }
-
-  if (!phim && nguon) {
-    return {
-      status: true,
-      movie: nguon.movie,
-      episodes: brandServers([], nguon.episodes, true),
-    };
-  }
-
-  if (phim && !nguon) {
-    return {
-      status: true,
-      movie: phim.movie,
-      episodes: brandServers(phim.episodes, [], false),
-    };
-  }
-
-  const phimMax = Math.max(0, ...phim.episodes.map((s) => s.server_data.length));
-  const nguonMax = Math.max(0, ...nguon.episodes.map((s) => s.server_data.length));
-  const phimEpNum = extractEpisodeNumber(phim.movie.episode_current);
-  const nguonEpNum = extractEpisodeNumber(nguon.movie.episode_current);
-  const nguonCHasNewer = nguonMax > phimMax || nguonEpNum > phimEpNum;
-
   return {
     status: true,
-    movie: {
-      ...phim.movie,
-      episode_current: nguonCHasNewer
-        ? nguon.movie.episode_current || phim.movie.episode_current
-        : phim.movie.episode_current,
-    },
-    episodes: brandServers(phim.episodes, nguon.episodes, nguonCHasNewer),
+    movie,
+    episodes,
   };
 }
 
-async function handleFind(keyword, page = 1, limit = 64) {
+async function handleFind(keyword, page = 1, limit = 48) {
   const trimmed = String(keyword || '').trim();
   if (!trimmed) {
     return {
@@ -371,57 +239,29 @@ async function handleFind(keyword, page = 1, limit = 64) {
 
   const searchParams = new URLSearchParams({
     keyword: trimmed,
-    country: 'trung-quoc',
     page: String(page),
     limit: String(limit),
   });
 
   const url = `${PHIMAPI_BASE}/v1/api/tim-kiem?${searchParams.toString()}`;
-  const [phimRes, nguonRes] = await Promise.allSettled([
-    fetchJsonCached(url),
-    searchNguonC(trimmed),
-  ]);
-
-  const raw = phimRes.status === 'fulfilled' ? phimRes.value : null;
+  const raw = await fetchJsonCached(url);
   const cdn = raw?.data?.APP_DOMAIN_CDN_IMAGE || PHIMAPI_CDN;
-  const rawItems = raw?.data?.items ?? [];
-
-  const phimItems = rawItems
-    .filter(isPhimApiChineseDonghua)
-    .map((item) => normalizePhimApiItem(item, cdn));
-
-  const nguonItems = nguonRes.status === 'fulfilled' ? nguonRes.value : [];
-  const nguonBySlug = new Map(nguonItems.map((it) => [it.slug, it]));
-
-  const items = phimItems.map((item) => {
-    const nc = nguonBySlug.get(item.slug);
-    if (!nc?.current_episode) return item;
-    if (extractEpisodeNumber(nc.current_episode) > extractEpisodeNumber(item.episode_current)) {
-      return { ...item, episode_current: nc.current_episode };
-    }
-    return item;
-  });
-
-  const existingSlugs = new Set(items.map((it) => it.slug));
-  const unmatched = nguonItems.filter((it) => !existingSlugs.has(it.slug)).slice(0, 5);
-  if (unmatched.length > 0) {
-    const details = await Promise.all(unmatched.map((it) => fetchNguonCDetail(it.slug)));
-    for (const det of details) {
-      if (det && det.isChineseDonghua) {
-        items.push(det.movie);
-      }
-    }
-  }
+  const rawItems = Array.isArray(raw?.data?.items) ? raw.data.items : [];
+  const items = rawItems.map((item) => normalizePhimApiItem(item, cdn));
 
   const rawPag = raw?.data?.params?.pagination;
+  const totalItems = rawPag?.totalItems ?? items.length;
+  const totalItemsPerPage = rawPag?.totalItemsPerPage ?? limit;
+  const totalPages = Math.max(1, Math.ceil(totalItems / Math.max(1, totalItemsPerPage)));
+
   return {
     items,
     cdnDomain: '',
     pagination: {
-      totalItems: items.length,
-      totalItemsPerPage: rawPag?.totalItemsPerPage ?? limit,
+      totalItems,
+      totalItemsPerPage,
       currentPage: rawPag?.currentPage ?? page,
-      totalPages: 1,
+      totalPages,
     },
   };
 }
@@ -478,7 +318,7 @@ function isAuthorizedClient(request) {
 }
 
 /**
- * Pure Web-Standard handler for /api/v1/* (runs on Cloudflare Pages Functions & Node).
+ * Pure Web-Standard handler for /api/v1/* (Cloudflare Workers + Node).
  */
 export async function handleWebApiRequest(request, clientIp = 'local') {
   if (request.method !== 'GET') {
@@ -540,7 +380,7 @@ export async function handleWebApiRequest(request, clientIp = 'local') {
     if (cleanPath === '/find') {
       const q = parsedUrl.searchParams.get('q') || '';
       const page = Number.parseInt(parsedUrl.searchParams.get('page') || '1', 10) || 1;
-      const limit = Number.parseInt(parsedUrl.searchParams.get('limit') || '64', 10) || 64;
+      const limit = Number.parseInt(parsedUrl.searchParams.get('limit') || '48', 10) || 48;
       const data = await handleFind(q, page, limit);
       return jsonResponse(200, data);
     }

@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CalendarDays, ChevronLeft, ChevronRight, Clock, Sparkles } from 'lucide-react';
 import { MovieCard } from '../components/MovieCard';
-import { fetchDonghuaList } from '../services/kkphim';
+import { fetchMovieList } from '../services/kkphim';
 import type { MovieItem, PaginationInfo } from '../types/movie';
 
-type DateFilter = 'all' | 'today' | 'week' | 'dub';
+type LatestFilter = 'all' | 'phim-bo' | 'phim-le' | 'hoat-hinh' | 'phim-thuyet-minh';
 
 function getDayDiffFromToday(iso?: string): number {
   if (!iso) return 999;
@@ -35,7 +35,7 @@ function formatViDate(iso?: string): string {
 
 export function LatestPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const filter = (searchParams.get('range') || 'all') as DateFilter;
+  const filter = (searchParams.get('tab') || 'all') as LatestFilter;
   const page = Math.max(1, Number(searchParams.get('page') || '1') || 1);
 
   const [items, setItems] = useState<MovieItem[]>([]);
@@ -48,12 +48,12 @@ export function LatestPage() {
     setLoading(true);
     setError(null);
 
-    fetchDonghuaList({
+    fetchMovieList({
       page,
       limit: 24,
+      list: filter === 'all' ? undefined : filter,
       sort_field: 'modified.time',
       sort_type: 'desc',
-      sort_lang: filter === 'dub' ? 'thuyet-minh' : undefined,
     })
       .then((res) => {
         if (!cancelled) {
@@ -75,9 +75,9 @@ export function LatestPage() {
     };
   }, [page, filter]);
 
-  const setFilter = (nextFilter: DateFilter) => {
+  const setFilter = (nextFilter: LatestFilter) => {
     const next = new URLSearchParams();
-    if (nextFilter !== 'all') next.set('range', nextFilter);
+    if (nextFilter !== 'all') next.set('tab', nextFilter);
     setSearchParams(next);
   };
 
@@ -88,18 +88,7 @@ export function LatestPage() {
     setSearchParams(next);
   };
 
-  const filteredItems = useMemo(() => {
-    if (filter === 'today') {
-      return items.filter((it) => getDayDiffFromToday(it.modified?.time) === 0);
-    }
-    if (filter === 'week') {
-      return items.filter((it) => getDayDiffFromToday(it.modified?.time) <= 7);
-    }
-    return items;
-  }, [items, filter]);
-
   const grouped = useMemo(() => {
-    if (filter !== 'all') return null;
     const todayList: MovieItem[] = [];
     const weekList: MovieItem[] = [];
     const olderList: MovieItem[] = [];
@@ -116,7 +105,7 @@ export function LatestPage() {
       { key: 'week', title: 'Trong 7 ngày qua', movies: weekList },
       { key: 'older', title: 'Trước đó', movies: olderList },
     ].filter((g) => g.movies.length > 0);
-  }, [items, filter]);
+  }, [items]);
 
   const totalPages = pagination?.totalPages ?? 1;
 
@@ -141,13 +130,13 @@ export function LatestPage() {
         <div>
           <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#E50914]">
             <Sparkles className="h-3.5 w-3.5" />
-            <span>Lịch phát sóng &amp; tập mới</span>
+            <span>Cập nhật liên tục hằng ngày</span>
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-extrabold text-white">
-            Hoạt Hình Trung Quốc Mới Cập Nhật
+            Phim Mới Cập Nhật
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-neutral-400">
-            Sắp xếp theo thời gian cập nhật tập mới nhất, ưu tiên luồng phát không quảng cáo.
+            Toàn bộ Phim Bộ, Phim Lẻ, Hoạt Hình và TV Shows mới nhất không quảng cáo.
           </p>
         </div>
 
@@ -155,9 +144,10 @@ export function LatestPage() {
           {(
             [
               { id: 'all', label: 'Tất cả mới nhất' },
-              { id: 'today', label: 'Hôm nay' },
-              { id: 'week', label: '7 ngày qua' },
-              { id: 'dub', label: 'Thuyết Minh mới' },
+              { id: 'phim-bo', label: 'Phim Bộ mới' },
+              { id: 'phim-le', label: 'Phim Lẻ mới' },
+              { id: 'hoat-hinh', label: 'Hoạt Hình mới' },
+              { id: 'phim-thuyet-minh', label: 'Thuyết Minh mới' },
             ] as const
           ).map((pill) => (
             <button
@@ -186,7 +176,13 @@ export function LatestPage() {
             <div key={i} className="aspect-video animate-pulse rounded-md bg-neutral-800/80" />
           ))}
         </div>
-      ) : grouped ? (
+      ) : grouped.length === 0 ? (
+        <div className="rounded-xl border border-white/10 bg-[#181818] py-16 text-center">
+          <p className="text-base font-semibold text-neutral-200">
+            Không có dữ liệu cho mục này.
+          </p>
+        </div>
+      ) : (
         <div className="space-y-8">
           {grouped.map((section) => (
             <section key={section.key}>
@@ -202,23 +198,6 @@ export function LatestPage() {
               </div>
             </section>
           ))}
-        </div>
-      ) : filteredItems.length === 0 ? (
-        <div className="rounded-xl border border-white/10 bg-[#181818] py-16 text-center">
-          <p className="text-base font-semibold text-neutral-200">
-            Trang này chưa có phim khớp khoảng thời gian đã chọn.
-          </p>
-          <button
-            type="button"
-            onClick={() => setFilter('all')}
-            className="mt-4 rounded-md bg-[#E50914] px-4 py-2 text-sm font-bold text-white hover:bg-[#c80812] cursor-pointer"
-          >
-            Xem tất cả mới nhất
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {filteredItems.map(renderCardWithDate)}
         </div>
       )}
 

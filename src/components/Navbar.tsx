@@ -46,14 +46,20 @@ export function Navbar() {
     }
   };
 
+  const browseList =
+    location.pathname === '/browse'
+      ? new URLSearchParams(location.search).get('list') || ''
+      : '';
+
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
     `text-sm font-medium transition-colors ${
       isActive ? 'text-white font-semibold' : 'text-neutral-300 hover:text-white'
     }`;
 
-  const isThuyetMinh =
-    location.pathname === '/browse' &&
-    new URLSearchParams(location.search).get('lang') === 'thuyet-minh';
+  const browseItemClass = (active: boolean) =>
+    `text-sm font-medium transition-colors ${
+      active ? 'text-white font-semibold' : 'text-neutral-300 hover:text-white'
+    }`;
 
   return (
     <header
@@ -64,45 +70,49 @@ export function Navbar() {
       }`}
     >
       <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between px-4 sm:px-8 lg:px-12">
-        <div className="flex items-center gap-6 lg:gap-9">
+        <div className="flex items-center gap-6 lg:gap-8">
           <Link to="/" className="flex items-baseline gap-2 group">
             <span className="font-display text-3xl sm:text-[34px] tracking-wider text-[#E50914] transition-transform group-hover:scale-[1.03]">
               HHFLIX
             </span>
             <span className="hidden sm:inline-block rounded border border-white/20 bg-white/10 px-1.5 py-0.5 text-[10px] font-bold tracking-widest text-neutral-200">
-              DONGHUA
+              CINEMA
             </span>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-6">
+          <nav className="hidden lg:flex items-center gap-5">
             <NavLink to="/" end className={navLinkClass}>
               Trang chủ
             </NavLink>
             <NavLink to="/latest" className={navLinkClass}>
               Mới cập nhật
             </NavLink>
-            <NavLink
-              to="/browse"
-              className={({ isActive }) =>
-                `text-sm font-medium transition-colors ${
-                  isActive && !isThuyetMinh
-                    ? 'text-white font-semibold'
-                    : 'text-neutral-300 hover:text-white'
-                }`
-              }
-            >
-              Khám phá
-            </NavLink>
             <Link
-              to="/browse?lang=thuyet-minh"
-              className={`text-sm font-medium transition-colors ${
-                isThuyetMinh ? 'text-white font-semibold' : 'text-neutral-300 hover:text-white'
-              }`}
+              to="/browse?list=phim-bo"
+              className={browseItemClass(browseList === 'phim-bo')}
             >
-              Thuyết minh
+              Phim Bộ
+            </Link>
+            <Link
+              to="/browse?list=phim-le"
+              className={browseItemClass(browseList === 'phim-le')}
+            >
+              Phim Lẻ
+            </Link>
+            <Link
+              to="/browse?list=hoat-hinh"
+              className={browseItemClass(browseList === 'hoat-hinh')}
+            >
+              Hoạt Hình
+            </Link>
+            <Link
+              to="/browse"
+              className={browseItemClass(location.pathname === '/browse' && !browseList)}
+            >
+              Kho phim
             </Link>
             <NavLink to="/my-list" className={navLinkClass}>
-              Danh sách của tôi
+              Danh sách
               {myList.length > 0 && (
                 <span className="ml-1.5 rounded-full bg-white/15 px-1.5 py-0.5 text-[11px] text-neutral-200">
                   {myList.length}
@@ -145,7 +155,7 @@ export function Navbar() {
               onBlur={() => {
                 if (!query.trim()) setSearchOpen(false);
               }}
-              placeholder="Tên phim, tiên hiệp..."
+              placeholder="Tìm phim bộ, phim lẻ, hoạt hình..."
               className={`ml-1.5 w-full bg-transparent text-sm text-white placeholder-neutral-400 outline-none ${
                 searchOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
               }`}
@@ -170,7 +180,7 @@ export function Navbar() {
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
             aria-label="Mở menu"
-            className="flex h-9 w-9 items-center justify-center rounded-md text-neutral-200 hover:bg-white/10 md:hidden cursor-pointer"
+            className="flex h-9 w-9 items-center justify-center rounded-md text-neutral-200 hover:bg-white/10 lg:hidden cursor-pointer"
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
@@ -178,7 +188,7 @@ export function Navbar() {
       </div>
 
       {mobileOpen && (
-        <div className="border-t border-white/10 bg-[#141414]/98 px-4 py-4 md:hidden animate-fadeIn">
+        <div className="border-t border-white/10 bg-[#141414]/98 px-4 py-4 lg:hidden animate-fadeIn">
           <nav className="flex flex-col gap-3">
             <Link to="/" className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white">
               Trang chủ
@@ -190,16 +200,28 @@ export function Navbar() {
               Mới cập nhật
             </Link>
             <Link
+              to="/browse?list=phim-bo"
+              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
+            >
+              Phim Bộ
+            </Link>
+            <Link
+              to="/browse?list=phim-le"
+              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
+            >
+              Phim Lẻ
+            </Link>
+            <Link
+              to="/browse?list=hoat-hinh"
+              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
+            >
+              Hoạt Hình
+            </Link>
+            <Link
               to="/browse"
               className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
             >
-              Khám phá
-            </Link>
-            <Link
-              to="/browse?lang=thuyet-minh"
-              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
-            >
-              Thuyết minh
+              Kho phim
             </Link>
             <Link
               to="/my-list"

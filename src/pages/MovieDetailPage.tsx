@@ -224,7 +224,7 @@ export function MovieDetailPage() {
 
       {/* Related */}
       {related.length > 0 && (
-        <MovieRow title="Hoạt hình cùng thể loại" movies={related} />
+        <MovieRow title="Phim cùng thể loại" movies={related} />
       )}
     </main>
   );

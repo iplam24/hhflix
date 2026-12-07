@@ -1,15 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 import { MovieCard } from '../components/MovieCard';
-import { DONGHUA_CATEGORIES, fetchDonghuaList } from '../services/kkphim';
+import {
+  fetchMovieList,
+  MOVIE_CATEGORIES,
+  MOVIE_COUNTRIES,
+  MOVIE_LIST_TYPES,
+} from '../services/kkphim';
 import type { MovieItem, PaginationInfo } from '../types/movie';
 
 const YEAR_OPTIONS = ['2026', '2025', '2024', '2023', '2022', '2021', '2020', '2019', '2018'];
 
 export function BrowsePage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const list = searchParams.get('list') || '';
   const category = searchParams.get('category') || '';
+  const country = searchParams.get('country') || '';
   const lang = (searchParams.get('lang') || '') as '' | 'vietsub' | 'thuyet-minh' | 'long-tieng';
   const year = searchParams.get('year') || '';
   const sort = searchParams.get('sort') || 'modified.time:desc';
@@ -30,10 +37,12 @@ export function BrowsePage() {
       sortFieldRaw === 'year' || sortFieldRaw === '_id' ? sortFieldRaw : 'modified.time';
     const sort_type = sortTypeRaw === 'asc' ? 'asc' : 'desc';
 
-    fetchDonghuaList({
+    fetchMovieList({
       page,
       limit: 24,
+      list: list || undefined,
       category: category || undefined,
+      country: country || undefined,
       year: year || undefined,
       sort_lang: lang || undefined,
       sort_field,
@@ -57,7 +66,7 @@ export function BrowsePage() {
     return () => {
       cancelled = true;
     };
-  }, [category, lang, year, sort, page]);
+  }, [list, category, country, lang, year, sort, page]);
 
   const updateParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams);
@@ -76,21 +85,40 @@ export function BrowsePage() {
     setSearchParams({});
   };
 
+  const headingTitle = useMemo(() => {
+    const parts: string[] = [];
+    const listLabel = MOVIE_LIST_TYPES.find((l) => l.slug === list)?.label;
+    const catLabel = MOVIE_CATEGORIES.find((c) => c.slug === category)?.label;
+    const countryLabel = MOVIE_COUNTRIES.find((c) => c.slug === country)?.label;
+    if (listLabel) parts.push(listLabel);
+    if (catLabel) parts.push(catLabel);
+    if (countryLabel) parts.push(countryLabel);
+    if (year) parts.push(`Năm ${year}`);
+    return parts.length > 0 ? parts.join(' • ') : 'Kho Phim Tổng Hợp';
+  }, [list, category, country, year]);
+
+  const hasFilters = Boolean(
+    list || category || country || lang || year || sort !== 'modified.time:desc'
+  );
   const totalPages = pagination?.totalPages ?? 1;
 
   return (
     <main className="mx-auto min-h-screen max-w-[1600px] px-4 pt-24 pb-12 sm:px-8 lg:px-12">
-      <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+      <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="text-xs font-bold uppercase tracking-widest text-[#E50914]">
-            Kho Donghua Trung Quốc
+            HHFLIX Full Catalog
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-extrabold text-white">
-            Khám phá Hoạt Hình Trung Quốc
+            {headingTitle}
           </h1>
           {pagination && !loading && (
             <p className="mt-1 text-xs sm:text-sm text-neutral-400">
-              Tìm thấy <strong className="text-neutral-200">{pagination.totalItems}</strong> bộ phim
+              Tìm thấy{' '}
+              <strong className="text-neutral-200">
+                {pagination.totalItems.toLocaleString('vi-VN')}
+              </strong>{' '}
+              bộ phim
             </p>
           )}
         </div>
@@ -98,15 +126,43 @@ export function BrowsePage() {
         {/* Filters */}
         <div className="flex flex-wrap items-center gap-2.5">
           <select
+            value={list}
+            onChange={(e) => updateParam('list', e.target.value)}
+            aria-label="Lọc theo loại phim"
+            className="rounded-md border border-white/15 bg-[#1b1b1b] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-[#E50914] cursor-pointer"
+          >
+            <option value="">Tất cả định dạng</option>
+            {MOVIE_LIST_TYPES.map((t) => (
+              <option key={t.slug} value={t.slug}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+
+          <select
             value={category}
             onChange={(e) => updateParam('category', e.target.value)}
             aria-label="Lọc theo thể loại"
             className="rounded-md border border-white/15 bg-[#1b1b1b] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-[#E50914] cursor-pointer"
           >
             <option value="">Tất cả thể loại</option>
-            {DONGHUA_CATEGORIES.map((cat) => (
+            {MOVIE_CATEGORIES.map((cat) => (
               <option key={cat.slug} value={cat.slug}>
                 {cat.label}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={country}
+            onChange={(e) => updateParam('country', e.target.value)}
+            aria-label="Lọc theo quốc gia"
+            className="rounded-md border border-white/15 bg-[#1b1b1b] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-[#E50914] cursor-pointer"
+          >
+            <option value="">Tất cả quốc gia</option>
+            {MOVIE_COUNTRIES.map((c) => (
+              <option key={c.slug} value={c.slug}>
+                {c.label}
               </option>
             ))}
           </select>
@@ -148,7 +204,7 @@ export function BrowsePage() {
             <option value="year:asc">Năm phát hành cũ nhất</option>
           </select>
 
-          {(category || lang || year || sort !== 'modified.time:desc') && (
+          {hasFilters && (
             <button
               type="button"
               onClick={resetFilters}
@@ -174,7 +230,7 @@ export function BrowsePage() {
         >
           Tất cả
         </button>
-        {DONGHUA_CATEGORIES.map((cat) => (
+        {MOVIE_CATEGORIES.slice(0, 12).map((cat) => (
           <button
             key={cat.slug}
             type="button"
@@ -185,7 +241,7 @@ export function BrowsePage() {
                 : 'bg-white/10 text-neutral-300 hover:bg-white/20 hover:text-white'
             }`}
           >
-            {cat.shortLabel}
+            {cat.shortLabel || cat.label}
           </button>
         ))}
       </div>
@@ -203,14 +259,14 @@ export function BrowsePage() {
       ) : items.length === 0 ? (
         <div className="rounded-xl border border-white/10 bg-[#181818] py-16 text-center">
           <p className="text-base font-semibold text-neutral-200">
-            Không có bộ hoạt hình Trung Quốc nào khớp bộ lọc này.
+            Không có bộ phim nào khớp bộ lọc này.
           </p>
           <button
             type="button"
             onClick={resetFilters}
             className="mt-4 rounded-md bg-[#E50914] px-4 py-2 text-sm font-bold text-white hover:bg-[#c80812] cursor-pointer"
           >
-            Xem tất cả Donghua
+            Xem tất cả phim
           </button>
         </div>
       ) : (

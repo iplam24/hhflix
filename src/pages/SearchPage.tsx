@@ -2,17 +2,16 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import { MovieCard } from '../components/MovieCard';
-import { searchDonghua } from '../services/kkphim';
+import { searchMovies } from '../services/kkphim';
 import type { MovieItem } from '../types/movie';
 
 const SUGGESTED_KEYWORDS = [
-  'Nhất Trảm Thương Khung',
   'Phàm Nhân Tu Tiên',
   'Tiên Nghịch',
-  'Thôn Phệ Tinh Không',
-  'Đấu Phá',
-  'Mục Thần Ký',
-  'Thế Giới Hoàn Mỹ',
+  'Avengers',
+  'One Piece',
+  'Conan',
+  'Trò Chơi Con Mực',
 ];
 
 export function SearchPage() {
@@ -41,7 +40,7 @@ export function SearchPage() {
     setError(null);
 
     const timer = window.setTimeout(() => {
-      searchDonghua(trimmed)
+      searchMovies(trimmed)
         .then((res) => {
           if (!cancelled) setItems(res.items);
         })
@@ -75,7 +74,7 @@ export function SearchPage() {
     <main className="mx-auto min-h-screen max-w-[1600px] px-4 pt-24 pb-12 sm:px-8 lg:px-12">
       <div className="mb-8 max-w-2xl">
         <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
-          Tìm kiếm Hoạt Hình Trung Quốc
+          Tìm kiếm phim
         </h1>
         <form onSubmit={handleSubmit} className="mt-4 flex gap-2">
           <div className="relative flex-1">
@@ -84,7 +83,7 @@ export function SearchPage() {
               type="text"
               value={input}
               onChange={(e) => applyKeyword(e.target.value)}
-              placeholder="Nhập tên phim (ví dụ: Phàm Nhân Tu Tiên, Tiên Nghịch...)"
+              placeholder="Nhập tên phim bộ, phim lẻ, hoạt hình..."
               className="w-full rounded-md border border-white/20 bg-[#1b1b1b] py-3 pl-11 pr-4 text-sm sm:text-base text-white placeholder-neutral-500 outline-none focus:border-[#E50914]"
             />
           </div>
@@ -107,7 +106,7 @@ export function SearchPage() {
 
       {!initialQ.trim() ? (
         <div className="rounded-xl border border-white/10 bg-[#181818] py-14 text-center text-sm text-neutral-400">
-          Nhập từ khóa hoặc chọn gợi ý phía trên để tìm bộ Donghua bạn muốn xem.
+          Nhập từ khóa hoặc chọn gợi ý phía trên để tìm bộ phim bạn muốn xem.
         </div>
       ) : error ? (
         <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
@@ -122,7 +121,7 @@ export function SearchPage() {
       ) : items.length === 0 ? (
         <div className="rounded-xl border border-white/10 bg-[#181818] py-14 text-center">
           <p className="text-base font-semibold text-neutral-200">
-            Không tìm thấy hoạt hình Trung Quốc nào cho "{initialQ}".
+            Không tìm thấy phim nào cho "{initialQ}".
           </p>
           <p className="mt-1 text-xs text-neutral-400">
             Thử từ khóa ngắn hơn hoặc bỏ dấu tiếng Việt.
@@ -131,7 +130,7 @@ export function SearchPage() {
       ) : (
         <>
           <p className="mb-4 text-sm text-neutral-400">
-            Tìm thấy <strong className="text-white">{items.length}</strong> hoạt hình Trung Quốc cho{' '}
+            Tìm thấy <strong className="text-white">{items.length}</strong> kết quả cho{' '}
             <span className="text-white">"{initialQ}"</span>
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">

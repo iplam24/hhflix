@@ -11,11 +11,11 @@ export function Footer() {
                 HHFLIX
               </span>
               <span className="text-xs font-semibold uppercase tracking-widest text-neutral-500">
-                Hoạt Hình Trung Quốc
+                Cinema &amp; Animation
               </span>
             </div>
             <p className="mt-1.5 text-xs text-neutral-500">
-              Trải nghiệm xem Hoạt Hình Trung Quốc (Donghua) chuẩn giao diện rạp chiếu phim.
+              Xem Phim Bộ, Phim Lẻ, Hoạt Hình &amp; TV Shows chất lượng cao không quảng cáo.
             </p>
           </div>
 
@@ -26,11 +26,14 @@ export function Footer() {
             <Link to="/latest" className="hover:text-white transition-colors">
               Mới cập nhật
             </Link>
-            <Link to="/browse" className="hover:text-white transition-colors">
-              Khám phá Donghua
+            <Link to="/browse?list=phim-bo" className="hover:text-white transition-colors">
+              Phim Bộ
             </Link>
-            <Link to="/browse?lang=thuyet-minh" className="hover:text-white transition-colors">
-              Bản Thuyết Minh
+            <Link to="/browse?list=phim-le" className="hover:text-white transition-colors">
+              Phim Lẻ
+            </Link>
+            <Link to="/browse?list=hoat-hinh" className="hover:text-white transition-colors">
+              Hoạt Hình
             </Link>
             <Link to="/my-list" className="hover:text-white transition-colors">
               Danh sách của tôi

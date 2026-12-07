@@ -53,42 +53,78 @@ async function fetchJsonCached<T>(url: string): Promise<T> {
   }
 }
 
-export interface DonghuaQueryParams {
+export interface MovieQueryParams {
   page?: number;
   limit?: number;
+  list?: string;
   category?: string;
+  country?: string;
   year?: string;
   sort_field?: 'modified.time' | '_id' | 'year';
   sort_type?: 'desc' | 'asc';
   sort_lang?: 'vietsub' | 'thuyet-minh' | 'long-tieng';
 }
 
-export interface DonghuaCategory {
+export type DonghuaQueryParams = MovieQueryParams;
+
+export interface FilterOption {
   slug: string;
   label: string;
-  shortLabel: string;
+  shortLabel?: string;
 }
 
-export const DONGHUA_CATEGORIES: DonghuaCategory[] = [
-  { slug: 'vien-tuong', label: 'Tiên Hiệp & Viễn Tưởng', shortLabel: 'Tiên Hiệp / Viễn Tưởng' },
-  { slug: 'phieu-luu', label: 'Phiêu Lưu & Kỳ Ảo', shortLabel: 'Phiêu Lưu' },
-  { slug: 'hanh-dong', label: 'Hành Động & Chiến Đấu', shortLabel: 'Hành Động' },
-  { slug: 'hai-huoc', label: 'Hài Hước & Giải Trí', shortLabel: 'Hài Hước' },
-  { slug: 'bi-an', label: 'Bí Ẩn & Trinh Thám', shortLabel: 'Bí Ẩn' },
-  { slug: 'tinh-cam', label: 'Tình Cảm & Ngôn Tình', shortLabel: 'Tình Cảm' },
-  { slug: 'co-trang', label: 'Cổ Trang & Kiếm Hiệp', shortLabel: 'Cổ Trang' },
-  { slug: 'vo-thuat', label: 'Võ Thuật', shortLabel: 'Võ Thuật' },
-  { slug: 'than-thoai', label: 'Thần Thoại', shortLabel: 'Thần Thoại' },
+export const MOVIE_LIST_TYPES: FilterOption[] = [
+  { slug: 'phim-bo', label: 'Phim Bộ' },
+  { slug: 'phim-le', label: 'Phim Lẻ' },
+  { slug: 'hoat-hinh', label: 'Hoạt Hình' },
+  { slug: 'tv-shows', label: 'TV Shows' },
+  { slug: 'phim-thuyet-minh', label: 'Thuyết Minh' },
+  { slug: 'phim-long-tieng', label: 'Lồng Tiếng' },
 ];
 
-export async function fetchDonghuaList(
-  params: DonghuaQueryParams = {}
+export const MOVIE_CATEGORIES: FilterOption[] = [
+  { slug: 'hanh-dong', label: 'Hành Động', shortLabel: 'Hành Động' },
+  { slug: 'tinh-cam', label: 'Tình Cảm', shortLabel: 'Tình Cảm' },
+  { slug: 'hai-huoc', label: 'Hài Hước', shortLabel: 'Hài Hước' },
+  { slug: 'co-trang', label: 'Cổ Trang', shortLabel: 'Cổ Trang' },
+  { slug: 'tam-ly', label: 'Tâm Lý', shortLabel: 'Tâm Lý' },
+  { slug: 'hinh-su', label: 'Hình Sự', shortLabel: 'Hình Sự' },
+  { slug: 'vien-tuong', label: 'Viễn Tưởng', shortLabel: 'Viễn Tưởng' },
+  { slug: 'phieu-luu', label: 'Phiêu Lưu', shortLabel: 'Phiêu Lưu' },
+  { slug: 'kinh-di', label: 'Kinh Dị', shortLabel: 'Kinh Dị' },
+  { slug: 'bi-an', label: 'Bí Ẩn', shortLabel: 'Bí Ẩn' },
+  { slug: 'vo-thuat', label: 'Võ Thuật', shortLabel: 'Võ Thuật' },
+  { slug: 'chinh-kich', label: 'Chính Kịch', shortLabel: 'Chính Kịch' },
+  { slug: 'khoa-hoc', label: 'Khoa Học', shortLabel: 'Khoa Học' },
+  { slug: 'than-thoai', label: 'Thần Thoại', shortLabel: 'Thần Thoại' },
+  { slug: 'chien-tranh', label: 'Chiến Tranh', shortLabel: 'Chiến Tranh' },
+  { slug: 'gia-dinh', label: 'Gia Đình', shortLabel: 'Gia Đình' },
+];
+
+export const MOVIE_COUNTRIES: FilterOption[] = [
+  { slug: 'trung-quoc', label: 'Trung Quốc' },
+  { slug: 'han-quoc', label: 'Hàn Quốc' },
+  { slug: 'au-my', label: 'Âu Mỹ' },
+  { slug: 'nhat-ban', label: 'Nhật Bản' },
+  { slug: 'viet-nam', label: 'Việt Nam' },
+  { slug: 'thai-lan', label: 'Thái Lan' },
+  { slug: 'hong-kong', label: 'Hồng Kông' },
+  { slug: 'dai-loan', label: 'Đài Loan' },
+  { slug: 'anh', label: 'Anh' },
+  { slug: 'phap', label: 'Pháp' },
+  { slug: 'an-do', label: 'Ấn Độ' },
+];
+
+export async function fetchMovieList(
+  params: MovieQueryParams = {}
 ): Promise<MovieListResult> {
   const search = new URLSearchParams();
   search.set('page', String(params.page ?? 1));
   search.set('limit', String(params.limit ?? 24));
 
+  if (params.list) search.set('list', params.list);
   if (params.category) search.set('category', params.category);
+  if (params.country) search.set('country', params.country);
   if (params.year) search.set('year', params.year);
   if (params.sort_field) search.set('sort_field', params.sort_field);
   if (params.sort_type) search.set('sort_type', params.sort_type);
@@ -96,6 +132,8 @@ export async function fetchDonghuaList(
 
   return fetchJsonCached<MovieListResult>(`${API_BASE}/catalog?${search.toString()}`);
 }
+
+export const fetchDonghuaList = fetchMovieList;
 
 export async function fetchMergedCategories(
   categories: string[],
@@ -117,10 +155,10 @@ export async function fetchMovieDetail(slug: string): Promise<MovieDetailRespons
   );
 }
 
-export async function searchDonghua(
+export async function searchMovies(
   keyword: string,
   page = 1,
-  limit = 64
+  limit = 48
 ): Promise<MovieListResult> {
   const trimmed = keyword.trim();
   if (!trimmed) {
@@ -139,3 +177,5 @@ export async function searchDonghua(
 
   return fetchJsonCached<MovieListResult>(`${API_BASE}/find?${search.toString()}`);
 }
+
+export const searchDonghua = searchMovies;

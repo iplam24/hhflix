@@ -96,7 +96,7 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
         <div className="max-w-xl lg:max-w-2xl space-y-3 sm:space-y-4 animate-fadeIn">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.22em] text-neutral-200">
             <span className="font-display text-lg text-[#E50914] tracking-wider">H</span>
-            <span>HHFLIX • HOẠT HÌNH TRUNG QUỐC</span>
+            <span>HHFLIX • PHIM MỚI TUYỂN CHỌN</span>
           </div>
 
           <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold leading-[1.08] tracking-tight text-white drop-shadow-lg">
@@ -137,7 +137,7 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
             {detail?.content ||
               (detail?.category?.length
                 ? `Thể loại: ${detail.category.map((c) => c.name).join(' • ')}.`
-                : 'Bộ hoạt hình 3D Trung Quốc đặc sắc với chất lượng hình ảnh sắc nét.')}
+                : 'Phim tuyển chọn chất lượng cao, phát mượt mà không quảng cáo.')}
           </p>
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
