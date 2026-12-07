@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronLeft,
@@ -37,12 +37,16 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
   const [heroInView, setHeroInView] = useState(true);
   const [heroPreviewArmed, setHeroPreviewArmed] = useState(false);
   const [heroVideoReady, setHeroVideoReady] = useState(false);
-  const [previewEnabled, setPreviewEnabled] = useState(false);
+  const [previewEnabled, setPreviewEnabled] = useState(true);
   const [heroMuted, setHeroMuted] = useState(true);
+  const [pageVisible, setPageVisible] = useState(() =>
+    typeof document === 'undefined' ? true : document.visibilityState === 'visible'
+  );
 
   const heroSectionRef = useRef<HTMLElement | null>(null);
   const parallaxRef = useRef<HTMLDivElement | null>(null);
   const lastBackdropRef = useRef<string>('');
+  const fetchedSlugsRef = useRef<Set<string>>(new Set());
 
   const navigate = useNavigate();
   const { isInMyList, toggleMyList } = useMyList();
@@ -55,22 +59,42 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
   const currentDetail = current ? detailsMap[current.slug] : undefined;
   const backdropUrl = current ? getBackdropUrl(currentDetail ?? current) : '';
 
-  useEffect(() => {
-    if (featured.length <= 1 || paused || !heroMuted) return;
-    const timer = window.setInterval(() => {
-      setActiveIndex((prev) => (prev + 1) % featured.length);
-    }, 9000);
-    return () => window.clearInterval(timer);
-  }, [featured.length, paused, heroMuted]);
+  const slideDurationMs = previewEnabled ? 18000 : 9000;
+  const slideAutoPlaying = Boolean(
+    featured.length > 1 &&
+      !paused &&
+      heroMuted &&
+      heroInView &&
+      pageVisible &&
+      !activeMovie &&
+      !hasActiveHoverPreview
+  );
 
   useEffect(() => {
-    if (!current || detailsMap[current.slug]) return;
-    let cancelled = false;
-    fetchMovieDetail(current.slug)
+    if (typeof document === 'undefined') return;
+    const onVisibilityChange = () => {
+      setPageVisible(document.visibilityState === 'visible');
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, []);
+
+  useEffect(() => {
+    if (!slideAutoPlaying) return;
+    const timer = window.setTimeout(() => {
+      setActiveIndex((prev) => (prev + 1) % featured.length);
+    }, slideDurationMs);
+    return () => window.clearTimeout(timer);
+  }, [activeIndex, featured.length, slideAutoPlaying, slideDurationMs]);
+
+  const loadSlideDetail = useCallback((slug: string) => {
+    if (!slug || fetchedSlugsRef.current.has(slug)) return;
+    fetchedSlugsRef.current.add(slug);
+
+    fetchMovieDetail(slug)
       .then((res) => {
-        if (cancelled) return;
         if (res.movie) {
-          setDetailsMap((prev) => ({ ...prev, [current.slug]: res.movie }));
+          setDetailsMap((prev) => ({ ...prev, [slug]: res.movie }));
         }
         let firstM3u8 = '';
         for (const srv of res.episodes || []) {
@@ -81,16 +105,31 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
           }
         }
         if (firstM3u8) {
-          setStreamMap((prev) => ({ ...prev, [current.slug]: firstM3u8 }));
+          setStreamMap((prev) => ({ ...prev, [slug]: firstM3u8 }));
         }
       })
       .catch(() => {
-        // Ignore hero detail failure; list metadata still renders
+        // Allow retry if detail fetch failed transiently
+        fetchedSlugsRef.current.delete(slug);
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [current, detailsMap]);
+  }, []);
+
+  useEffect(() => {
+    if (!current?.slug) return;
+    loadSlideDetail(current.slug);
+  }, [current?.slug, loadSlideDetail]);
+
+  // Pre-warm the next slide's detail + HLS URL so switching slides starts preview immediately
+  const nextSlug =
+    featured.length > 1 ? featured[(activeIndex + 1) % featured.length]?.slug : undefined;
+
+  useEffect(() => {
+    if (!previewEnabled || !nextSlug || fetchedSlugsRef.current.has(nextSlug)) return;
+    const timer = window.setTimeout(() => {
+      loadSlideDetail(nextSlug);
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [previewEnabled, nextSlug, loadSlideDetail]);
 
   // Smooth two-layer backdrop crossfade on slide change
   useEffect(() => {
@@ -104,14 +143,14 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
     lastBackdropRef.current = backdropUrl;
   }, [backdropUrl]);
 
-  // Arm hero HLS preview only when user toggles preview on
+  // Arm hero HLS preview quickly once slide settles
   useEffect(() => {
     setHeroPreviewArmed(false);
     setHeroVideoReady(false);
     if (!current?.slug || !previewEnabled) return;
     const timer = window.setTimeout(() => {
       setHeroPreviewArmed(true);
-    }, 350);
+    }, 150);
     return () => window.clearTimeout(timer);
   }, [current?.slug, previewEnabled]);
 
@@ -169,6 +208,7 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
       heroPreviewArmed &&
       heroStreamUrl &&
       heroInView &&
+      pageVisible &&
       !activeMovie &&
       !hasActiveHoverPreview
   );
@@ -219,17 +259,20 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
           />
         )}
         <PreviewVideo
+          key={current.slug}
           src={heroStreamUrl}
           active={shouldPlayHeroVideo}
           muted={heroMuted}
+          skipIntroSeconds={90}
           onReady={() => setHeroVideoReady(true)}
-          className="absolute inset-0"
+          onAutoplayMuted={() => setHeroMuted(true)}
+          className="absolute inset-0 z-[1]"
         />
       </div>
 
       {/* Obsidian Luxury Cinema Vignettes */}
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#090A0F] via-[#090A0F]/68 to-transparent" />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#090A0F] via-[#090A0F]/25 to-[#090A0F]/45" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#090A0F] via-[#090A0F]/55 to-transparent" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#090A0F] via-[#090A0F]/18 to-[#090A0F]/35" />
 
       {/* Hero Content (Fixed geometry so async detail loads cause 0px shift) */}
       <div className="relative z-10 mx-auto flex h-full max-w-[1600px] items-end px-4 pb-24 sm:items-center sm:px-8 sm:pb-12 lg:px-12">
@@ -324,13 +367,20 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
           onClick={() => setPreviewEnabled((prev) => !prev)}
           aria-label={previewEnabled ? t.hero.togglePreviewOff : t.hero.togglePreviewOn}
           title={previewEnabled ? t.hero.togglePreviewOff : t.hero.togglePreviewOn}
-          className={`flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-md transition-colors duration-200 cursor-pointer ${
+          className={`relative flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-md transition-colors duration-200 cursor-pointer ${
             previewEnabled
               ? 'border-white/50 bg-white/20 text-white'
               : 'border-white/15 bg-black/55 text-neutral-400 hover:border-white/35 hover:text-white'
           }`}
         >
           <Film className="h-3.5 w-3.5" />
+          {previewEnabled && (
+            <span
+              className={`absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full ${
+                heroVideoReady ? 'bg-emerald-400' : 'bg-white/60 animate-pulse'
+              }`}
+            />
+          )}
         </button>
 
         {previewEnabled && heroStreamUrl && (
@@ -391,9 +441,14 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
                     <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-transparent" />
                     {active && (
                       <span
-                        key={`${activeIndex}-${paused || !heroMuted}`}
+                        key={`${activeIndex}-${slideAutoPlaying}-${slideDurationMs}`}
+                        style={
+                          slideAutoPlaying
+                            ? { animationDuration: `${slideDurationMs}ms` }
+                            : undefined
+                        }
                         className={`absolute inset-x-0 bottom-0 h-[2.5px] bg-gradient-to-r from-emerald-400 to-sky-400 ${
-                          paused || !heroMuted ? '' : 'animate-slideProgress'
+                          slideAutoPlaying ? 'animate-slideProgress' : ''
                         }`}
                       />
                     )}
