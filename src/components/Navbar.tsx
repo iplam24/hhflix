@@ -53,13 +53,17 @@ export function Navbar() {
       : '';
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `text-sm font-medium transition-colors ${
-      isActive ? 'text-white font-semibold' : 'text-neutral-300 hover:text-white'
+    `relative py-1 text-sm font-medium transition-colors after:absolute after:bottom-0 after:left-0 after:h-[2px] after:w-full after:rounded-full after:bg-[#E50914] after:transition-transform after:duration-200 ${
+      isActive
+        ? 'text-white font-semibold after:scale-x-100'
+        : 'text-neutral-300 hover:text-white after:scale-x-0 hover:after:scale-x-100'
     }`;
 
   const browseItemClass = (active: boolean) =>
-    `text-sm font-medium transition-colors ${
-      active ? 'text-white font-semibold' : 'text-neutral-300 hover:text-white'
+    `relative py-1 text-sm font-medium transition-colors after:absolute after:bottom-0 after:left-0 after:h-[2px] after:w-full after:rounded-full after:bg-[#E50914] after:transition-transform after:duration-200 ${
+      active
+        ? 'text-white font-semibold after:scale-x-100'
+        : 'text-neutral-300 hover:text-white after:scale-x-0 hover:after:scale-x-100'
     }`;
 
   return (

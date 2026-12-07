@@ -77,6 +77,10 @@ export function HlsPlayer({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [autoSwitching, setAutoSwitching] = useState(false);
   const [nextCountdown, setNextCountdown] = useState<number | null>(null);
+  const [hudFeedback, setHudFeedback] = useState<{
+    key: number;
+    kind: 'play' | 'pause' | 'back' | 'forward';
+  } | null>(null);
 
   // Reset mode when source changes
   useEffect(() => {
@@ -226,25 +230,38 @@ export function HlsPlayer({
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
+  const triggerHud = useCallback((kind: 'play' | 'pause' | 'back' | 'forward') => {
+    setHudFeedback({ key: Date.now() + Math.random(), kind });
+  }, []);
+
+  useEffect(() => {
+    if (!hudFeedback) return;
+    const t = window.setTimeout(() => setHudFeedback(null), 620);
+    return () => window.clearTimeout(t);
+  }, [hudFeedback]);
+
   const togglePlay = useCallback(() => {
     const video = videoRef.current;
     if (!video) return;
     if (video.paused) {
       video.play().catch(() => {});
+      triggerHud('play');
     } else {
       video.pause();
+      triggerHud('pause');
     }
     scheduleHideControls();
-  }, [scheduleHideControls]);
+  }, [scheduleHideControls, triggerHud]);
 
   const seekBy = useCallback(
     (delta: number) => {
       const video = videoRef.current;
       if (!video || !Number.isFinite(video.duration)) return;
       video.currentTime = Math.min(video.duration, Math.max(0, video.currentTime + delta));
+      triggerHud(delta < 0 ? 'back' : 'forward');
       scheduleHideControls();
     },
-    [scheduleHideControls]
+    [scheduleHideControls, triggerHud]
   );
 
   const toggleMute = useCallback(() => {
@@ -464,13 +481,28 @@ export function HlsPlayer({
               </div>
             )}
 
+            {/* Animated center action feedback HUD */}
+            {hudFeedback && (
+              <div
+                key={hudFeedback.key}
+                className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
+              >
+                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-black/70 text-white ring-1 ring-white/20 animate-rippleHud">
+                  {hudFeedback.kind === 'play' && <Play className="h-7 w-7 fill-current ml-0.5" />}
+                  {hudFeedback.kind === 'pause' && <Pause className="h-7 w-7 fill-current" />}
+                  {hudFeedback.kind === 'back' && <RotateCcw className="h-7 w-7" />}
+                  {hudFeedback.kind === 'forward' && <RotateCw className="h-7 w-7" />}
+                </div>
+              </div>
+            )}
+
             {/* Center big play overlay when paused */}
             {!playing && !buffering && !errorMsg && nextCountdown === null && (
               <button
                 type="button"
                 onClick={togglePlay}
                 aria-label="Phát video"
-                className="absolute inset-0 m-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#E50914]/90 text-white shadow-2xl transition hover:scale-110 hover:bg-[#E50914] cursor-pointer"
+                className="btn-sheen absolute inset-0 m-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#E50914]/90 text-white shadow-2xl transition-transform duration-200 hover:scale-110 hover:bg-[#E50914] cursor-pointer"
               >
                 <Play className="h-8 w-8 fill-current ml-1" />
               </button>

@@ -24,38 +24,33 @@ const GUARD_DISABLED = import.meta.env.VITE_DISABLE_GUARD === 'true';
 const DOCK_DELTA_THRESHOLD = 220;
 const DEBUGGER_THRESHOLD_MS = 120;
 
+// Pre-built once so we never recompile new Function() in a timer
+let debuggerTrapFn: (() => void) | null = null;
+try {
+  // eslint-disable-next-line no-new-func
+  debuggerTrapFn = new Function('debugger') as () => void;
+} catch {
+  debuggerTrapFn = null;
+}
+
 function checkDebuggerTrap(): boolean {
-  if (typeof navigator !== 'undefined' && navigator.webdriver) {
-    return false;
-  }
+  if (!debuggerTrapFn) return false;
+  if (typeof navigator !== 'undefined' && navigator.webdriver) return false;
   try {
     const start = performance.now();
-    // eslint-disable-next-line no-new-func
-    new Function('debugger')();
+    debuggerTrapFn();
     return performance.now() - start > DEBUGGER_THRESHOLD_MS;
   } catch {
     return false;
   }
 }
 
-function checkConsoleProbe(): boolean {
-  if (typeof navigator !== 'undefined' && navigator.webdriver) {
-    return false;
+function isVideoCurrentlyPlaying(): boolean {
+  const videos = document.querySelectorAll('video');
+  for (let i = 0; i < videos.length; i += 1) {
+    if (!videos[i].paused && !videos[i].ended) return true;
   }
-  try {
-    let opened = false;
-    const probe = new Image();
-    Object.defineProperty(probe, 'id', {
-      get() {
-        opened = true;
-        return '';
-      },
-    });
-    console.debug(probe);
-    return opened;
-  } catch {
-    return false;
-  }
+  return false;
 }
 
 export function SecurityProvider({ children }: { children: ReactNode }) {
@@ -96,12 +91,14 @@ export function SecurityProvider({ children }: { children: ReactNode }) {
       return false;
     }
 
-    // If outer window size didn't shrink/grow noticeably, a sudden >220px increase in inner-vs-outer diff means DevTools was docked
     const sameWindow =
       Math.abs(window.outerWidth - base.outerW) < 40 &&
       Math.abs(window.outerHeight - base.outerH) < 40;
 
-    if (sameWindow && (diffW - base.diffW > DOCK_DELTA_THRESHOLD || diffH - base.diffH > DOCK_DELTA_THRESHOLD)) {
+    if (
+      sameWindow &&
+      (diffW - base.diffW > DOCK_DELTA_THRESHOLD || diffH - base.diffH > DOCK_DELTA_THRESHOLD)
+    ) {
       return true;
     }
 
@@ -117,32 +114,35 @@ export function SecurityProvider({ children }: { children: ReactNode }) {
     return false;
   }, []);
 
-  const runDetection = useCallback(() => {
-    if (GUARD_DISABLED) {
-      setIsBlocked(false);
-      return false;
-    }
-
-    const detected = checkSuddenDock() || checkConsoleProbe() || checkDebuggerTrap();
-    if (detected) {
-      setIsBlocked(true);
-      try {
-        console.clear();
-      } catch {
-        // Ignore
+  const runDetection = useCallback(
+    (allowTrap = false) => {
+      if (GUARD_DISABLED) {
+        setIsBlocked(false);
+        return false;
       }
-      document.querySelectorAll('video, audio').forEach((el) => {
+
+      const detected = checkSuddenDock() || (allowTrap && checkDebuggerTrap());
+      if (detected) {
+        setIsBlocked(true);
         try {
-          (el as HTMLMediaElement).pause();
+          console.clear();
         } catch {
           // Ignore
         }
-      });
-    } else {
-      setIsBlocked(false);
-    }
-    return detected;
-  }, [checkSuddenDock]);
+        document.querySelectorAll('video, audio').forEach((el) => {
+          try {
+            (el as HTMLMediaElement).pause();
+          } catch {
+            // Ignore
+          }
+        });
+      } else {
+        setIsBlocked(false);
+      }
+      return detected;
+    },
+    [checkSuddenDock]
+  );
 
   useEffect(() => {
     if (GUARD_DISABLED) return;
@@ -183,25 +183,42 @@ export function SecurityProvider({ children }: { children: ReactNode }) {
       }
     };
 
+    const onResizeOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        runDetection(true);
+      }
+    };
+
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('contextmenu', onContextMenu, true);
     window.addEventListener('dragstart', onDragStart, true);
-    window.addEventListener('resize', runDetection);
+    window.addEventListener('resize', onResizeOrVisible);
+    document.addEventListener('visibilitychange', onResizeOrVisible);
 
-    runDetection();
-    const interval = window.setInterval(runDetection, 1500);
+    // Initialize baseline without running main-thread traps during initial mount
+    runDetection(false);
+
+    // Only run lightweight trap every 6s when video is NOT actively playing
+    const interval = window.setInterval(() => {
+      if (!isVideoCurrentlyPlaying() && document.visibilityState === 'visible') {
+        runDetection(true);
+      }
+    }, 6000);
 
     return () => {
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('contextmenu', onContextMenu, true);
       window.removeEventListener('dragstart', onDragStart, true);
-      window.removeEventListener('resize', runDetection);
+      window.removeEventListener('resize', onResizeOrVisible);
+      document.removeEventListener('visibilitychange', onResizeOrVisible);
       window.clearInterval(interval);
     };
   }, [runDetection, showTempNotice]);
 
   return (
-    <SecurityContext.Provider value={{ isBlocked, notice, recheck: runDetection }}>
+    <SecurityContext.Provider
+      value={{ isBlocked, notice, recheck: () => runDetection(true) }}
+    >
       {children}
     </SecurityContext.Provider>
   );

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { ContinueWatchingRow } from '../components/ContinueWatchingRow';
 import { HeroBillboard } from '../components/HeroBillboard';
 import { MovieRow } from '../components/MovieRow';
-import { fetchMovieList } from '../services/kkphim';
+import { useInView } from '../hooks/useInView';
+import { fetchMovieList, type MovieQueryParams } from '../services/kkphim';
 import type { MovieItem } from '../types/movie';
 
 interface RowState {
@@ -13,16 +14,62 @@ interface RowState {
 
 const initialRow: RowState = { items: [], loading: true, error: null };
 
+function DeferredMovieRow({
+  title,
+  query,
+  viewAllTo,
+}: {
+  title: string;
+  query: MovieQueryParams;
+  viewAllTo: string;
+}) {
+  const { ref, inView } = useInView<HTMLDivElement>('360px');
+  const [state, setState] = useState<RowState>(initialRow);
+  const queryKey = JSON.stringify(query);
+
+  useEffect(() => {
+    if (!inView) return;
+    let cancelled = false;
+    setState((prev) => ({ ...prev, loading: true, error: null }));
+
+    fetchMovieList(query)
+      .then((res) => {
+        if (!cancelled) setState({ items: res.items, loading: false, error: null });
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setState({
+            items: [],
+            loading: false,
+            error: err instanceof Error ? err.message : 'Lỗi tải dữ liệu',
+          });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inView, queryKey]);
+
+  return (
+    <div ref={ref}>
+      <MovieRow
+        title={title}
+        movies={state.items}
+        loading={state.loading}
+        error={state.error}
+        viewAllTo={viewAllTo}
+      />
+    </div>
+  );
+}
+
 export function HomePage() {
   const [latest, setLatest] = useState<RowState>(initialRow);
   const [series, setSeries] = useState<RowState>(initialRow);
   const [singleMovies, setSingleMovies] = useState<RowState>(initialRow);
   const [donghua, setDonghua] = useState<RowState>(initialRow);
-  const [korean, setKorean] = useState<RowState>(initialRow);
-  const [usuk, setUsuk] = useState<RowState>(initialRow);
-  const [anime, setAnime] = useState<RowState>(initialRow);
-  const [dubbed, setDubbed] = useState<RowState>(initialRow);
-  const [action, setAction] = useState<RowState>(initialRow);
 
   useEffect(() => {
     let cancelled = false;
@@ -45,6 +92,7 @@ export function HomePage() {
       }
     };
 
+    // Eagerly fetch above-the-fold rows; lower rows load lazily on scroll
     loadRow(() => fetchMovieList({ page: 1, limit: 16 }).then((r) => r.items), setLatest);
     loadRow(
       () => fetchMovieList({ list: 'phim-bo', page: 1, limit: 18 }).then((r) => r.items),
@@ -63,33 +111,6 @@ export function HomePage() {
           limit: 18,
         }).then((r) => r.items),
       setDonghua
-    );
-    loadRow(
-      () => fetchMovieList({ country: 'han-quoc', page: 1, limit: 18 }).then((r) => r.items),
-      setKorean
-    );
-    loadRow(
-      () => fetchMovieList({ country: 'au-my', page: 1, limit: 18 }).then((r) => r.items),
-      setUsuk
-    );
-    loadRow(
-      () =>
-        fetchMovieList({
-          list: 'hoat-hinh',
-          country: 'nhat-ban',
-          page: 1,
-          limit: 18,
-        }).then((r) => r.items),
-      setAnime
-    );
-    loadRow(
-      () =>
-        fetchMovieList({ list: 'phim-thuyet-minh', page: 1, limit: 18 }).then((r) => r.items),
-      setDubbed
-    );
-    loadRow(
-      () => fetchMovieList({ category: 'hanh-dong', page: 1, limit: 18 }).then((r) => r.items),
-      setAction
     );
 
     return () => {
@@ -137,43 +158,33 @@ export function HomePage() {
           viewAllTo="/browse?list=hoat-hinh&country=trung-quoc"
         />
 
-        <MovieRow
+        <DeferredMovieRow
           title="Phim Hàn Quốc Hot"
-          movies={korean.items}
-          loading={korean.loading}
-          error={korean.error}
+          query={{ country: 'han-quoc', page: 1, limit: 18 }}
           viewAllTo="/browse?country=han-quoc"
         />
 
-        <MovieRow
+        <DeferredMovieRow
           title="Bom Tấn Âu Mỹ"
-          movies={usuk.items}
-          loading={usuk.loading}
-          error={usuk.error}
+          query={{ country: 'au-my', page: 1, limit: 18 }}
           viewAllTo="/browse?country=au-my"
         />
 
-        <MovieRow
+        <DeferredMovieRow
           title="Anime Nhật Bản"
-          movies={anime.items}
-          loading={anime.loading}
-          error={anime.error}
+          query={{ list: 'hoat-hinh', country: 'nhat-ban', page: 1, limit: 18 }}
           viewAllTo="/browse?list=hoat-hinh&country=nhat-ban"
         />
 
-        <MovieRow
+        <DeferredMovieRow
           title="Phim Thuyết Minh"
-          movies={dubbed.items}
-          loading={dubbed.loading}
-          error={dubbed.error}
+          query={{ list: 'phim-thuyet-minh', page: 1, limit: 18 }}
           viewAllTo="/browse?list=phim-thuyet-minh"
         />
 
-        <MovieRow
+        <DeferredMovieRow
           title="Hành Động & Kịch Tính"
-          movies={action.items}
-          loading={action.loading}
-          error={action.error}
+          query={{ category: 'hanh-dong', page: 1, limit: 18 }}
           viewAllTo="/browse?category=hanh-dong"
         />
       </div>

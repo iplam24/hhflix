@@ -243,16 +243,12 @@ export function WatchPage() {
           </div>
         </div>
 
-        {/* Video Player with Cinema Ambient Glow */}
+        {/* Video Player with Lightweight CSS Cinema Ambient Glow */}
         <div className="relative">
-          {getBackdropUrl(movie) && (
-            <img
-              src={getBackdropUrl(movie)}
-              alt=""
-              aria-hidden="true"
-              className="pointer-events-none absolute -inset-4 h-full w-full scale-105 rounded-3xl object-cover opacity-20 blur-3xl"
-            />
-          )}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-6 rounded-3xl bg-[radial-gradient(ellipse_at_center,rgba(229,9,20,0.18),rgba(229,9,20,0.04)_48%,transparent_72%)]"
+          />
           <div className="relative z-10">
             {currentEpisode ? (
               <HlsPlayer
