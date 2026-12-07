@@ -1,13 +1,13 @@
 {
-  "name": "HHFLIX — Xem Phim Online",
-  "short_name": "HHFLIX",
-  "description": "Xem Phim Bộ, Phim Lẻ, Hoạt Hình Trung Quốc và Anime chất lượng cao không quảng cáo.",
+  "name": "VXPHIM — Xem Phim Online",
+  "short_name": "VXPHIM",
+  "description": "Xem Phim Bộ, Phim Lẻ, Hoạt Hình và TV Shows chất lượng cao không quảng cáo.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#141414",
-  "theme_color": "#141414",
+  "background_color": "#070B12",
+  "theme_color": "#070B12",
   "lang": "vi",
   "icons": [
     {

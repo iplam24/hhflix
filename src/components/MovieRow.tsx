@@ -14,8 +14,8 @@ interface MovieRowProps {
   variant?: 'landscape' | 'top10';
 }
 
-function easeOutQuart(t: number): number {
-  return 1 - Math.pow(1 - t, 4);
+function easeOutQuint(t: number): number {
+  return 1 - Math.pow(1 - t, 5);
 }
 
 export const MovieRow = memo(function MovieRow({
@@ -28,6 +28,9 @@ export const MovieRow = memo(function MovieRow({
 }: MovieRowProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const animRafRef = useRef<number>(0);
+  const scrollRafRef = useRef<number>(0);
+  const isAnimatingRef = useRef(false);
+  const lastMetricsRef = useRef({ left: false, right: false, pages: 1, active: 0 });
   const { ref: sectionRef, inView } = useInView<HTMLElement>('260px');
 
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -42,20 +45,35 @@ export const MovieRow = memo(function MovieRow({
     const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
     const left = el.scrollLeft;
 
-    setCanScrollLeft(left > 8);
-    setCanScrollRight(maxScroll - left > 8);
+    const nextLeft = left > 8;
+    const nextRight = maxScroll - left > 8;
 
-    if (maxScroll <= 8) {
-      setPageCount(1);
-      setActivePage(0);
-      return;
+    let nextPages = 1;
+    let nextActive = 0;
+    if (maxScroll > 8) {
+      const step = Math.max(320, el.clientWidth * 0.82);
+      nextPages = Math.max(2, Math.min(8, Math.ceil(maxScroll / step) + 1));
+      nextActive = Math.min(nextPages - 1, Math.round((left / maxScroll) * (nextPages - 1)));
     }
 
-    const step = Math.max(320, el.clientWidth * 0.82);
-    const total = Math.max(2, Math.min(8, Math.ceil(maxScroll / step) + 1));
-    const page = Math.min(total - 1, Math.round((left / maxScroll) * (total - 1)));
-    setPageCount(total);
-    setActivePage(page);
+    const prev = lastMetricsRef.current;
+    if (
+      prev.left !== nextLeft ||
+      prev.right !== nextRight ||
+      prev.pages !== nextPages ||
+      prev.active !== nextActive
+    ) {
+      lastMetricsRef.current = {
+        left: nextLeft,
+        right: nextRight,
+        pages: nextPages,
+        active: nextActive,
+      };
+      setCanScrollLeft(nextLeft);
+      setCanScrollRight(nextRight);
+      setPageCount(nextPages);
+      setActivePage(nextActive);
+    }
   }, []);
 
   useEffect(() => {
@@ -63,7 +81,15 @@ export const MovieRow = memo(function MovieRow({
     if (!el) return;
     updateScrollMetrics();
 
-    const onScroll = () => updateScrollMetrics();
+    const onScroll = () => {
+      if (isAnimatingRef.current) return;
+      if (!scrollRafRef.current) {
+        scrollRafRef.current = window.requestAnimationFrame(() => {
+          scrollRafRef.current = 0;
+          updateScrollMetrics();
+        });
+      }
+    };
     el.addEventListener('scroll', onScroll, { passive: true });
 
     const ro =
@@ -77,6 +103,9 @@ export const MovieRow = memo(function MovieRow({
       ro?.disconnect();
       if (animRafRef.current) {
         window.cancelAnimationFrame(animRafRef.current);
+      }
+      if (scrollRafRef.current) {
+        window.cancelAnimationFrame(scrollRafRef.current);
       }
     };
   }, [movies.length, loading, updateScrollMetrics]);
@@ -98,17 +127,19 @@ export const MovieRow = memo(function MovieRow({
 
     if (Math.abs(delta) < 1) return;
 
-    const duration = 480;
+    isAnimatingRef.current = true;
+    const duration = 520;
     const startTime = performance.now();
 
     const step = (now: number) => {
       const elapsed = now - startTime;
       const progress = Math.min(1, elapsed / duration);
-      el.scrollLeft = startLeft + delta * easeOutQuart(progress);
+      el.scrollLeft = startLeft + delta * easeOutQuint(progress);
       if (progress < 1) {
         animRafRef.current = window.requestAnimationFrame(step);
       } else {
         animRafRef.current = 0;
+        isAnimatingRef.current = false;
         updateScrollMetrics();
       }
     };
@@ -129,13 +160,14 @@ export const MovieRow = memo(function MovieRow({
     >
       <div className="mx-auto mb-2.5 flex min-h-[28px] max-w-[1600px] items-center justify-between px-4 sm:px-8 lg:px-12">
         <div className="flex items-baseline gap-3">
-          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-white">
-            {title}
+          <h2 className="flex items-center gap-2 text-lg sm:text-xl font-bold tracking-tight text-white">
+            <span className="h-4 w-1 rounded-full bg-gradient-to-b from-emerald-400 to-blue-500" />
+            <span>{title}</span>
           </h2>
           {viewAllTo && (
             <Link
               to={viewAllTo}
-              className="group inline-flex items-center gap-0.5 text-xs sm:text-sm font-semibold text-neutral-400 hover:text-white transition-colors"
+              className="group inline-flex items-center gap-0.5 text-xs sm:text-sm font-semibold text-cyan-300/80 hover:text-emerald-300 transition-colors"
             >
               <span>Xem tất cả</span>
               <ChevronRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
@@ -143,7 +175,7 @@ export const MovieRow = memo(function MovieRow({
           )}
         </div>
 
-        {/* Netflix-style horizontal dash pagination indicators */}
+        {/* Gradient dash pagination indicators */}
         {pageCount > 1 && !loading && !error && (
           <div
             aria-hidden="true"
@@ -152,8 +184,10 @@ export const MovieRow = memo(function MovieRow({
             {Array.from({ length: pageCount }).map((_, idx) => (
               <span
                 key={idx}
-                className={`h-[2px] w-3.5 rounded-full transition-colors duration-200 ${
-                  idx === activePage ? 'bg-white' : 'bg-white/25'
+                className={`h-[3px] rounded-full transition-all duration-200 ${
+                  idx === activePage
+                    ? 'w-5 bg-gradient-to-r from-emerald-400 to-blue-500'
+                    : 'w-3 bg-white/20'
                 }`}
               />
             ))}
@@ -163,26 +197,28 @@ export const MovieRow = memo(function MovieRow({
 
       {error ? (
         <div className="mx-auto max-w-[1600px] px-4 sm:px-8 lg:px-12">
-          <div className="flex min-h-[160px] items-center rounded-md border border-white/10 bg-[#181818] px-4 py-3 text-sm text-neutral-400">
+          <div className="flex min-h-[160px] items-center rounded-xl border border-cyan-400/15 bg-[#0D1420] px-4 py-3 text-sm text-neutral-400">
             Không thể tải mục "{title}": {error}
           </div>
         </div>
       ) : (
         <div className="group/row relative mx-auto max-w-[1600px]">
           {canScrollLeft && (
-            <button
-              type="button"
-              onClick={() => scrollByAmount('left')}
-              aria-label={`Cuộn trái ${title}`}
-              className="hidden md:flex absolute left-0 top-0 bottom-0 z-30 w-12 items-center justify-center bg-gradient-to-r from-[#141414]/90 to-transparent text-white opacity-0 transition-all duration-200 group-hover/row:opacity-100 hover:from-[#141414] hover:scale-105 cursor-pointer"
-            >
-              <ChevronLeft className="h-8 w-8" />
-            </button>
+            <div className="hidden md:flex pointer-events-none absolute left-0 top-0 bottom-0 z-30 w-16 items-center justify-start pl-2.5 bg-gradient-to-r from-[#070B12]/95 via-[#070B12]/55 to-transparent opacity-0 transition-opacity duration-200 group-hover/row:opacity-100">
+              <button
+                type="button"
+                onClick={() => scrollByAmount('left')}
+                aria-label={`Cuộn trái ${title}`}
+                className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full border border-cyan-400/25 bg-[#0B121E]/85 text-white backdrop-blur-md transition-all duration-200 hover:scale-110 hover:border-emerald-400/60 hover:bg-emerald-500/20 cursor-pointer"
+              >
+                <ChevronLeft className="h-6 w-6" />
+              </button>
+            </div>
           )}
 
           <div
             ref={scrollerRef}
-            className="no-scrollbar flex gap-3 sm:gap-4 overflow-x-auto px-4 sm:px-8 lg:px-12 py-2"
+            className="no-scrollbar flex gap-3 sm:gap-4 overflow-x-auto px-4 sm:px-8 lg:px-12 py-2.5"
           >
             {loading
               ? Array.from({ length: 6 }).map((_, idx) =>
@@ -191,12 +227,12 @@ export const MovieRow = memo(function MovieRow({
                       key={idx}
                       className="flex shrink-0 items-end w-[190px] sm:w-[220px] md:w-[245px]"
                     >
-                      <div className="ml-auto aspect-[2/3] w-[124px] sm:w-[144px] md:w-[162px] rounded-md skeleton-shimmer" />
+                      <div className="ml-auto aspect-[2/3] w-[124px] sm:w-[144px] md:w-[162px] rounded-xl skeleton-shimmer" />
                     </div>
                   ) : (
                     <div
                       key={idx}
-                      className="aspect-video w-[235px] sm:w-[270px] md:w-[295px] shrink-0 rounded-md skeleton-shimmer"
+                      className="aspect-video w-[235px] sm:w-[270px] md:w-[295px] shrink-0 rounded-xl skeleton-shimmer"
                     />
                   )
                 )
@@ -211,14 +247,16 @@ export const MovieRow = memo(function MovieRow({
           </div>
 
           {canScrollRight && (
-            <button
-              type="button"
-              onClick={() => scrollByAmount('right')}
-              aria-label={`Cuộn phải ${title}`}
-              className="hidden md:flex absolute right-0 top-0 bottom-0 z-30 w-12 items-center justify-center bg-gradient-to-l from-[#141414]/90 to-transparent text-white opacity-0 transition-all duration-200 group-hover/row:opacity-100 hover:from-[#141414] hover:scale-105 cursor-pointer"
-            >
-              <ChevronRight className="h-8 w-8" />
-            </button>
+            <div className="hidden md:flex pointer-events-none absolute right-0 top-0 bottom-0 z-30 w-16 items-center justify-end pr-2.5 bg-gradient-to-l from-[#070B12]/95 via-[#070B12]/55 to-transparent opacity-0 transition-opacity duration-200 group-hover/row:opacity-100">
+              <button
+                type="button"
+                onClick={() => scrollByAmount('right')}
+                aria-label={`Cuộn phải ${title}`}
+                className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full border border-cyan-400/25 bg-[#0B121E]/85 text-white backdrop-blur-md transition-all duration-200 hover:scale-110 hover:border-emerald-400/60 hover:bg-emerald-500/20 cursor-pointer"
+              >
+                <ChevronRight className="h-6 w-6" />
+              </button>
+            </div>
           )}
         </div>
       )}

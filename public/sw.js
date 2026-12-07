@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hhflix-pwa-v1';
+const CACHE_NAME = 'vxphim-pwa-v1';
 const APP_SHELL = [
   '/',
   '/index.html',

@@ -98,9 +98,9 @@ export function EpisodePicker({
                   setSelectedServer(idx);
                   onServerChange?.(idx);
                 }}
-                className={`rounded-md px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+                className={`rounded-full px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
                   active
-                    ? 'bg-[#E50914] text-white shadow-md shadow-[#E50914]/25'
+                    ? 'bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-bold shadow-md shadow-cyan-500/20'
                     : 'bg-white/10 text-neutral-300 hover:bg-white/20 hover:text-white'
                 }`}
               >
@@ -119,7 +119,7 @@ export function EpisodePicker({
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}
               placeholder="Tìm tập..."
-              className="w-32 sm:w-40 rounded-md border border-white/15 bg-black/40 py-1.5 pl-8 pr-2.5 text-xs text-white placeholder-neutral-500 outline-none focus:border-[#E50914]"
+              className="w-32 sm:w-40 rounded-md border border-cyan-400/20 bg-[#070B12]/70 py-1.5 pl-8 pr-2.5 text-xs text-white placeholder-neutral-500 outline-none focus:border-cyan-400"
             />
           </div>
 
@@ -172,10 +172,10 @@ export function EpisodePicker({
                 key={`${selectedServer}-${ep.slug}`}
                 type="button"
                 onClick={() => onSelectEpisode(ep, selectedServer)}
-                className={`truncate rounded-md px-2.5 py-2 text-xs sm:text-sm font-medium transition-all cursor-pointer ${
+                className={`truncate rounded-lg px-2.5 py-2 text-xs sm:text-sm font-medium transition-all cursor-pointer ${
                   active
-                    ? 'bg-[#E50914] text-white font-bold ring-2 ring-[#E50914]/50'
-                    : 'bg-[#262626] text-neutral-200 hover:bg-[#383838] hover:text-white'
+                    ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold ring-2 ring-cyan-400/50'
+                    : 'bg-[#0E1726] text-neutral-200 hover:bg-[#162338] hover:text-white'
                 }`}
                 title={ep.filename || ep.name}
               >

@@ -90,10 +90,10 @@ export function MovieDetailModal() {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-4xl overflow-hidden rounded-xl bg-[#181818] text-white shadow-[0_25px_80px_rgba(0,0,0,0.9)] ring-1 ring-white/15 animate-modalIn"
+        className="relative w-full max-w-4xl overflow-hidden rounded-2xl bg-[#0B1320] text-white shadow-[0_25px_80px_rgba(0,0,0,0.9),0_0_32px_rgba(6,182,212,0.12)] ring-1 ring-cyan-400/20 animate-modalIn"
       >
         {/* Top 16:9 Preview Banner */}
-        <div className="relative aspect-video w-full bg-neutral-900">
+        <div className="relative aspect-video w-full bg-[#070B12]">
           {backdropUrl && (
             <img
               src={backdropUrl}
@@ -101,13 +101,13 @@ export function MovieDetailModal() {
               className="h-full w-full object-cover"
             />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#181818] via-[#181818]/35 to-black/30" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0B1320] via-[#0B1320]/40 to-black/30" />
 
           <button
             type="button"
             onClick={closeMovieModal}
             aria-label="Đóng"
-            className="absolute top-3.5 right-3.5 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-[#181818]/90 text-white ring-1 ring-white/25 hover:bg-white hover:text-black transition cursor-pointer"
+            className="absolute top-3.5 right-3.5 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-cyan-400/25 bg-[#070B12]/80 text-white backdrop-blur-md hover:bg-white hover:text-black transition cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
@@ -124,7 +124,7 @@ export function MovieDetailModal() {
               <button
                 type="button"
                 onClick={handlePlayPrimary}
-                className="inline-flex items-center gap-2 rounded-md bg-white px-5 py-2.5 text-sm font-bold text-black hover:bg-neutral-200 transition cursor-pointer"
+                className="btn-sheen inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-500 px-6 py-2.5 text-sm font-extrabold text-slate-950 shadow-[0_0_24px_rgba(6,182,212,0.3)] transition-transform hover:scale-[1.03] cursor-pointer"
               >
                 <Play className="h-4 w-4 fill-current" />
                 <span>{progress ? `Xem tiếp (${progress.episodeName})` : 'Phát ngay'}</span>
@@ -175,7 +175,7 @@ export function MovieDetailModal() {
                   </span>
                 )}
                 {movie.episode_current && (
-                  <span className="rounded bg-[#E50914]/20 px-2 py-0.5 text-xs text-[#ff6b72]">
+                  <span className="rounded bg-cyan-500/20 px-2 py-0.5 text-xs text-cyan-300">
                     {movie.episode_current}
                   </span>
                 )}

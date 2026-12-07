@@ -106,8 +106,8 @@ export function BrowsePage() {
     <main className="mx-auto min-h-screen max-w-[1600px] px-4 pt-24 pb-12 sm:px-8 lg:px-12">
       <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-xs font-bold uppercase tracking-widest text-[#E50914]">
-            HHFLIX Full Catalog
+          <p className="text-xs font-bold uppercase tracking-widest text-cyan-400">
+            VXPHIM Full Catalog
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-extrabold text-white">
             {headingTitle}
@@ -129,7 +129,7 @@ export function BrowsePage() {
             value={list}
             onChange={(e) => updateParam('list', e.target.value)}
             aria-label="Lọc theo loại phim"
-            className="rounded-md border border-white/15 bg-[#1b1b1b] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-[#E50914] cursor-pointer"
+            className="rounded-md border border-cyan-400/20 bg-[#0D1420] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-cyan-400 cursor-pointer"
           >
             <option value="">Tất cả định dạng</option>
             {MOVIE_LIST_TYPES.map((t) => (
@@ -143,7 +143,7 @@ export function BrowsePage() {
             value={category}
             onChange={(e) => updateParam('category', e.target.value)}
             aria-label="Lọc theo thể loại"
-            className="rounded-md border border-white/15 bg-[#1b1b1b] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-[#E50914] cursor-pointer"
+            className="rounded-md border border-cyan-400/20 bg-[#0D1420] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-cyan-400 cursor-pointer"
           >
             <option value="">Tất cả thể loại</option>
             {MOVIE_CATEGORIES.map((cat) => (
@@ -157,7 +157,7 @@ export function BrowsePage() {
             value={country}
             onChange={(e) => updateParam('country', e.target.value)}
             aria-label="Lọc theo quốc gia"
-            className="rounded-md border border-white/15 bg-[#1b1b1b] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-[#E50914] cursor-pointer"
+            className="rounded-md border border-cyan-400/20 bg-[#0D1420] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-cyan-400 cursor-pointer"
           >
             <option value="">Tất cả quốc gia</option>
             {MOVIE_COUNTRIES.map((c) => (
@@ -171,7 +171,7 @@ export function BrowsePage() {
             value={lang}
             onChange={(e) => updateParam('lang', e.target.value)}
             aria-label="Lọc theo ngôn ngữ"
-            className="rounded-md border border-white/15 bg-[#1b1b1b] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-[#E50914] cursor-pointer"
+            className="rounded-md border border-cyan-400/20 bg-[#0D1420] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-cyan-400 cursor-pointer"
           >
             <option value="">Tất cả bản dịch</option>
             <option value="vietsub">Vietsub</option>
@@ -183,7 +183,7 @@ export function BrowsePage() {
             value={year}
             onChange={(e) => updateParam('year', e.target.value)}
             aria-label="Lọc theo năm"
-            className="rounded-md border border-white/15 bg-[#1b1b1b] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-[#E50914] cursor-pointer"
+            className="rounded-md border border-cyan-400/20 bg-[#0D1420] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-cyan-400 cursor-pointer"
           >
             <option value="">Tất cả năm</option>
             {YEAR_OPTIONS.map((y) => (
@@ -197,7 +197,7 @@ export function BrowsePage() {
             value={sort}
             onChange={(e) => updateParam('sort', e.target.value)}
             aria-label="Sắp xếp"
-            className="rounded-md border border-white/15 bg-[#1b1b1b] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-[#E50914] cursor-pointer"
+            className="rounded-md border border-cyan-400/20 bg-[#0D1420] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-cyan-400 cursor-pointer"
           >
             <option value="modified.time:desc">Mới cập nhật</option>
             <option value="year:desc">Năm phát hành mới nhất</option>
@@ -224,7 +224,7 @@ export function BrowsePage() {
           onClick={() => updateParam('category', '')}
           className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
             !category
-              ? 'bg-[#E50914] text-white'
+              ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold'
               : 'bg-white/10 text-neutral-300 hover:bg-white/20 hover:text-white'
           }`}
         >
@@ -237,7 +237,7 @@ export function BrowsePage() {
             onClick={() => updateParam('category', cat.slug)}
             className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
               category === cat.slug
-                ? 'bg-[#E50914] text-white'
+                ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold'
                 : 'bg-white/10 text-neutral-300 hover:bg-white/20 hover:text-white'
             }`}
           >
@@ -257,14 +257,14 @@ export function BrowsePage() {
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="rounded-xl border border-white/10 bg-[#181818] py-16 text-center">
+        <div className="rounded-xl border border-cyan-400/15 bg-[#0D1420] py-16 text-center">
           <p className="text-base font-semibold text-neutral-200">
             Không có bộ phim nào khớp bộ lọc này.
           </p>
           <button
             type="button"
             onClick={resetFilters}
-            className="mt-4 rounded-md bg-[#E50914] px-4 py-2 text-sm font-bold text-white hover:bg-[#c80812] cursor-pointer"
+            className="mt-4 rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 px-5 py-2 text-sm font-extrabold text-slate-950 cursor-pointer"
           >
             Xem tất cả phim
           </button>

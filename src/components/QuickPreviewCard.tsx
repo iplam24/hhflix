@@ -20,7 +20,7 @@ function stripHtml(raw?: string) {
   return raw.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-export function NetflixHoverPreview() {
+export function QuickPreviewCard() {
   const { preview, isExiting, keepPreviewOpen, cancelScheduledPreview, closePreview } =
     useHoverPreview();
   const { openMovieModal } = useMovieModal();
@@ -133,20 +133,20 @@ export function NetflixHoverPreview() {
       }}
       onMouseEnter={keepPreviewOpen}
       onMouseLeave={cancelScheduledPreview}
-      className={`overflow-hidden rounded-xl bg-[#181818] text-white shadow-[0_24px_64px_rgba(0,0,0,0.9)] ring-1 ring-white/15 select-none ${
+      className={`overflow-hidden rounded-2xl bg-[#0B1320]/96 text-white backdrop-blur-xl ring-1 ring-cyan-400/25 shadow-[0_24px_64px_rgba(0,0,0,0.88),0_0_32px_rgba(6,182,212,0.14)] select-none ${
         isExiting ? 'animate-previewOut' : 'animate-previewIn'
       }`}
     >
       {/* Top 16:9 Backdrop + Lazy HLS Preview */}
       <div
         onClick={handleOpenModal}
-        className="relative aspect-video w-full cursor-pointer overflow-hidden bg-black"
+        className="relative aspect-video w-full cursor-pointer overflow-hidden bg-[#070B12]"
       >
         {backdropUrl && (
           <img
             src={backdropUrl}
             alt={movie.name}
-            className="h-full w-full object-cover animate-kenburns"
+            className={`h-full w-full object-cover ${videoReady ? '' : 'animate-kenburns'}`}
           />
         )}
 
@@ -158,18 +158,18 @@ export function NetflixHoverPreview() {
           onReady={() => setVideoReady(true)}
         />
 
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#181818] via-transparent to-black/35" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B1320] via-transparent to-black/35" />
 
         {/* Top-left Preview Badge */}
         <div className="pointer-events-none absolute top-2.5 left-3 flex items-center gap-1.5">
           {videoReady ? (
-            <span className="inline-flex items-center gap-1.5 rounded bg-black/65 px-2 py-0.5 text-[10px] font-extrabold tracking-wider text-white backdrop-blur-md border border-white/15">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#e50914] animate-pulseDot" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/35 bg-[#070B12]/75 px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider text-cyan-200 backdrop-blur-md">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulseDot" />
               PREVIEW
             </span>
           ) : (
             movie.quality && (
-              <span className="rounded bg-[#e50914]/90 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow">
+              <span className="rounded-md bg-gradient-to-r from-emerald-500 to-cyan-500 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-950 shadow">
                 {movie.quality}
               </span>
             )
@@ -184,9 +184,9 @@ export function NetflixHoverPreview() {
             setMuted((prev) => !prev);
           }}
           aria-label={muted ? 'Bật tiếng preview' : 'Tắt tiếng preview'}
-          className="absolute right-3 bottom-3 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-white/40 bg-black/60 text-white backdrop-blur-md transition-all hover:scale-105 hover:border-white hover:bg-black/85 cursor-pointer"
+          className="absolute right-3 bottom-3 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-cyan-400/35 bg-[#070B12]/70 text-cyan-100 backdrop-blur-md transition-transform duration-200 hover:scale-105 hover:border-emerald-400 hover:bg-[#0B1320] cursor-pointer"
         >
-          {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+          {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4 text-emerald-400" />}
         </button>
 
         {/* Bottom-left Title Overlay */}
@@ -197,7 +197,7 @@ export function NetflixHoverPreview() {
         </div>
       </div>
 
-      {/* Bottom Netflix Action & Metadata Drawer */}
+      {/* Bottom Action & Metadata Drawer */}
       <div className="space-y-2.5 p-3.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -206,9 +206,9 @@ export function NetflixHoverPreview() {
               onClick={handlePlay}
               aria-label="Phát ngay"
               title={progress?.episodeName ? `Tiếp tục ${progress.episodeName}` : 'Xem ngay'}
-              className="btn-sheen flex h-9 w-9 items-center justify-center rounded-full bg-white text-black shadow transition-transform hover:scale-105 hover:bg-neutral-200 cursor-pointer"
+              className="btn-sheen flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 shadow-[0_0_18px_rgba(16,185,129,0.35)] transition-transform duration-200 hover:scale-105 cursor-pointer"
             >
-              <Play className="h-4 w-4 fill-black translate-x-[1px]" />
+              <Play className="h-4 w-4 fill-current translate-x-[1px]" />
             </button>
 
             <button
@@ -216,10 +216,10 @@ export function NetflixHoverPreview() {
               onClick={() => toggleMyList(movie)}
               aria-label={saved ? 'Xóa khỏi danh sách' : 'Thêm vào danh sách'}
               title={saved ? 'Đã lưu' : 'Thêm vào Danh sách'}
-              className={`flex h-9 w-9 items-center justify-center rounded-full border transition-all hover:scale-105 cursor-pointer ${
+              className={`flex h-9 w-9 items-center justify-center rounded-full border transition-all duration-200 hover:scale-105 cursor-pointer ${
                 saved
-                  ? 'border-white bg-white/15 text-white'
-                  : 'border-white/40 bg-white/5 text-neutral-200 hover:border-white hover:bg-white/15'
+                  ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-300'
+                  : 'border-cyan-400/30 bg-white/5 text-neutral-200 hover:border-cyan-300 hover:bg-cyan-500/15'
               }`}
             >
               {saved ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
@@ -231,7 +231,7 @@ export function NetflixHoverPreview() {
             onClick={handleOpenModal}
             aria-label="Chi tiết phim"
             title="Chi tiết & Chọn tập"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/40 bg-white/5 text-neutral-200 transition-all hover:scale-105 hover:border-white hover:bg-white/15 cursor-pointer"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-cyan-400/30 bg-white/5 text-neutral-200 transition-all duration-200 hover:scale-105 hover:border-cyan-300 hover:bg-cyan-500/15 cursor-pointer"
           >
             <ChevronDown className="h-4 w-4" />
           </button>
@@ -241,17 +241,17 @@ export function NetflixHoverPreview() {
         <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-neutral-300">
           {tmdbScore > 0 ? (
             <span className="text-emerald-400">
-              {Math.round(tmdbScore * 10)}% Phù hợp
+              ★ {tmdbScore.toFixed(1)} TMDB
             </span>
           ) : (
             <span className="text-emerald-400">Mới cập nhật</span>
           )}
           {movie.year ? <span>{movie.year}</span> : null}
           {movie.episode_current ? (
-            <span className="text-neutral-200">{movie.episode_current}</span>
+            <span className="text-cyan-200">{movie.episode_current}</span>
           ) : null}
           {movie.quality ? (
-            <span className="rounded border border-white/30 px-1.5 py-0.5 text-[10px] font-bold uppercase text-neutral-200">
+            <span className="rounded border border-cyan-400/35 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-bold uppercase text-cyan-200">
               {movie.quality}
             </span>
           ) : null}
@@ -262,7 +262,7 @@ export function NetflixHoverPreview() {
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-neutral-300">
             {categories.map((cat, idx) => (
               <span key={cat.slug} className="inline-flex items-center gap-1.5">
-                {idx > 0 && <span className="text-neutral-600">•</span>}
+                {idx > 0 && <span className="text-cyan-500/60">•</span>}
                 <span>{cat.name}</span>
               </span>
             ))}

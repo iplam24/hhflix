@@ -70,11 +70,11 @@ export function InstallAppButton({ mobile = false }: { mobile?: boolean }) {
       <button
         type="button"
         onClick={handleInstallClick}
-        title="Cài ứng dụng HHFLIX lên thiết bị"
+        title="Cài ứng dụng VXPHIM lên thiết bị"
         className={
           mobile
-            ? 'inline-flex w-fit items-center gap-2 rounded-md bg-[#E50914] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#c80812] cursor-pointer'
-            : 'inline-flex items-center gap-1.5 rounded-md border border-[#E50914]/60 bg-[#E50914]/15 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#E50914] cursor-pointer'
+            ? 'inline-flex w-fit items-center gap-2 rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 px-3.5 py-2 text-xs font-extrabold text-slate-950 cursor-pointer'
+            : 'inline-flex items-center gap-1.5 rounded-full border border-cyan-400/45 bg-cyan-500/10 px-3 py-1.5 text-xs font-bold text-cyan-200 transition hover:bg-gradient-to-r hover:from-emerald-400 hover:to-cyan-400 hover:text-slate-950 hover:border-transparent cursor-pointer'
         }
       >
         <Download className="h-3.5 w-3.5" />
@@ -88,17 +88,17 @@ export function InstallAppButton({ mobile = false }: { mobile?: boolean }) {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-xl border border-white/15 bg-[#1b1b1b] p-5 text-white shadow-2xl animate-modalIn"
+            className="w-full max-w-sm rounded-2xl border border-cyan-400/20 bg-[#0B1320] p-5 text-white shadow-2xl animate-modalIn"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <img
                   src="/icons/icon-192.png"
-                  alt="HHFLIX"
-                  className="h-9 w-9 rounded-lg ring-1 ring-white/15"
+                  alt="VXPHIM"
+                  className="h-9 w-9 rounded-lg ring-1 ring-cyan-400/25"
                 />
                 <div>
-                  <h3 className="text-sm font-bold text-white">Cài HHFLIX trên iOS</h3>
+                  <h3 className="text-sm font-bold text-white">Cài VXPHIM trên iOS</h3>
                   <p className="text-[11px] text-neutral-400">Thêm vào màn hình chính</p>
                 </div>
               </div>
@@ -114,7 +114,7 @@ export function InstallAppButton({ mobile = false }: { mobile?: boolean }) {
 
             <ol className="mt-4 space-y-2.5 text-xs leading-relaxed text-neutral-300">
               <li className="flex items-start gap-2">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#E50914] text-[11px] font-bold text-white">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 text-[11px] font-extrabold text-slate-950">
                   1
                 </span>
                 <span>
@@ -122,7 +122,7 @@ export function InstallAppButton({ mobile = false }: { mobile?: boolean }) {
                 </span>
               </li>
               <li className="flex items-start gap-2">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#E50914] text-[11px] font-bold text-white">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 text-[11px] font-extrabold text-slate-950">
                   2
                 </span>
                 <span>

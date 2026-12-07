@@ -26,8 +26,9 @@ export function ContinueWatchingRow() {
   return (
     <section className="relative py-3 sm:py-4">
       <div className="mx-auto mb-2.5 flex max-w-[1600px] items-baseline justify-between px-4 sm:px-8 lg:px-12">
-        <h2 className="text-lg sm:text-xl font-bold tracking-tight text-white">
-          Tiếp tục xem
+        <h2 className="flex items-center gap-2 text-lg sm:text-xl font-bold tracking-tight text-white">
+          <span className="h-4 w-1 rounded-full bg-gradient-to-b from-emerald-400 to-blue-500" />
+          <span>Tiếp tục xem</span>
         </h2>
       </div>
 
@@ -36,7 +37,7 @@ export function ContinueWatchingRow() {
           type="button"
           onClick={() => scrollByAmount('left')}
           aria-label="Cuộn trái Tiếp tục xem"
-          className="hidden md:flex absolute left-0 top-0 bottom-0 z-30 w-12 items-center justify-center bg-gradient-to-r from-[#141414]/90 to-transparent text-white opacity-0 transition-opacity group-hover/row:opacity-100 cursor-pointer"
+          className="hidden md:flex absolute left-0 top-0 bottom-0 z-30 w-12 items-center justify-center bg-gradient-to-r from-[#070B12]/90 to-transparent text-white opacity-0 transition-opacity group-hover/row:opacity-100 cursor-pointer"
         >
           <ChevronLeft className="h-8 w-8" />
         </button>
@@ -56,7 +57,7 @@ export function ContinueWatchingRow() {
               <div
                 key={item.slug}
                 onClick={() => navigate(`/watch/${item.slug}/${item.episodeSlug}`)}
-                className="group relative aspect-video w-[235px] sm:w-[270px] md:w-[295px] shrink-0 cursor-pointer overflow-hidden rounded-md bg-neutral-900 ring-1 ring-white/10 transition-all duration-300 hover:z-20 hover:scale-[1.04] hover:ring-white/45"
+                className="vx-card group relative aspect-video w-[235px] sm:w-[270px] md:w-[295px] shrink-0 cursor-pointer overflow-hidden rounded-xl bg-[#0D1420] ring-1 ring-cyan-400/15 hover:z-20"
               >
                 {imgSrc && (
                   <img
@@ -81,7 +82,7 @@ export function ContinueWatchingRow() {
                 </button>
 
                 <div className="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity group-hover:opacity-100">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white/90 text-black shadow-lg">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 shadow-lg">
                     <Play className="h-6 w-6 fill-current ml-0.5" />
                   </div>
                 </div>
@@ -96,8 +97,11 @@ export function ContinueWatchingRow() {
                   </p>
                 </div>
 
-                <div className="absolute inset-x-0 bottom-0 h-1 bg-white/25">
-                  <div className="h-full bg-[#E50914]" style={{ width: `${pct}%` }} />
+                <div className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
+                  <div
+                    className="h-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-500"
+                    style={{ width: `${pct}%` }}
+                  />
                 </div>
               </div>
             );
@@ -108,7 +112,7 @@ export function ContinueWatchingRow() {
           type="button"
           onClick={() => scrollByAmount('right')}
           aria-label="Cuộn phải Tiếp tục xem"
-          className="hidden md:flex absolute right-0 top-0 bottom-0 z-30 w-12 items-center justify-center bg-gradient-to-l from-[#141414]/90 to-transparent text-white opacity-0 transition-opacity group-hover/row:opacity-100 cursor-pointer"
+          className="hidden md:flex absolute right-0 top-0 bottom-0 z-30 w-12 items-center justify-center bg-gradient-to-l from-[#070B12]/90 to-transparent text-white opacity-0 transition-opacity group-hover/row:opacity-100 cursor-pointer"
         >
           <ChevronRight className="h-8 w-8" />
         </button>

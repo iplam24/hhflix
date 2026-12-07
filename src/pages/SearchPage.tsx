@@ -109,7 +109,7 @@ export function SearchPage() {
               value={input}
               onChange={(e) => applyKeyword(e.target.value)}
               placeholder="Nhập tên phim bộ, phim lẻ, hoạt hình..."
-              className="w-full rounded-md border border-white/20 bg-[#1b1b1b] py-3 pl-11 pr-10 text-sm sm:text-base text-white placeholder-neutral-500 outline-none focus:border-[#E50914]"
+              className="w-full rounded-xl border border-cyan-400/20 bg-[#0D1420] py-3 pl-11 pr-10 text-sm sm:text-base text-white placeholder-neutral-500 outline-none focus:border-cyan-400"
             />
             {input && (
               <button
@@ -164,7 +164,7 @@ export function SearchPage() {
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1 text-xs text-neutral-500">
-            <Sparkles className="h-3.5 w-3.5 text-[#E50914]" />
+            <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
             Gợi ý:
           </span>
           {TRENDING_KEYWORDS.map((kw) => (
@@ -172,7 +172,7 @@ export function SearchPage() {
               key={kw}
               type="button"
               onClick={() => applyKeyword(kw, true)}
-              className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-neutral-300 transition-colors hover:border-[#E50914]/60 hover:bg-[#E50914]/15 hover:text-white cursor-pointer"
+              className="rounded-full border border-cyan-400/20 bg-white/5 px-3 py-1 text-xs font-medium text-neutral-300 transition-colors hover:border-emerald-400/60 hover:bg-emerald-500/15 hover:text-white cursor-pointer"
             >
               {kw}
             </button>
@@ -198,7 +198,7 @@ export function SearchPage() {
               ))}
             </div>
           ) : (
-            <div className="rounded-xl border border-white/10 bg-[#181818] py-14 text-center text-sm text-neutral-400">
+            <div className="rounded-xl border border-cyan-400/15 bg-[#0D1420] py-14 text-center text-sm text-neutral-400">
               Nhập từ khóa hoặc chọn gợi ý phía trên để tìm bộ phim bạn muốn xem.
             </div>
           )}
@@ -214,7 +214,7 @@ export function SearchPage() {
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="rounded-xl border border-white/10 bg-[#181818] py-14 text-center">
+        <div className="rounded-xl border border-cyan-400/15 bg-[#0D1420] py-14 text-center">
           <p className="text-base font-semibold text-neutral-200">
             Không tìm thấy phim nào cho "{initialQ}".
           </p>

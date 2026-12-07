@@ -114,7 +114,7 @@ export function LatestPage() {
       <MovieCard movie={movie} />
       <div className="flex items-center justify-between px-1 text-[11px] text-neutral-400">
         <span className="inline-flex items-center gap-1">
-          <Clock className="h-3 w-3 text-[#E50914]" />
+          <Clock className="h-3 w-3 text-cyan-400" />
           <span>{formatViDate(movie.modified?.time)}</span>
         </span>
         {movie.episode_current && (
@@ -128,7 +128,7 @@ export function LatestPage() {
     <main className="mx-auto min-h-screen max-w-[1600px] px-4 pt-24 pb-12 sm:px-8 lg:px-12">
       <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
-          <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#E50914]">
+          <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-cyan-400">
             <Sparkles className="h-3.5 w-3.5" />
             <span>Cập nhật liên tục hằng ngày</span>
           </p>
@@ -156,7 +156,7 @@ export function LatestPage() {
               onClick={() => setFilter(pill.id)}
               className={`rounded-full px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition cursor-pointer ${
                 filter === pill.id
-                  ? 'bg-[#E50914] text-white shadow'
+                  ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold shadow'
                   : 'bg-white/10 text-neutral-300 hover:bg-white/20 hover:text-white'
               }`}
             >
@@ -177,7 +177,7 @@ export function LatestPage() {
           ))}
         </div>
       ) : grouped.length === 0 ? (
-        <div className="rounded-xl border border-white/10 bg-[#181818] py-16 text-center">
+        <div className="rounded-xl border border-cyan-400/15 bg-[#0D1420] py-16 text-center">
           <p className="text-base font-semibold text-neutral-200">
             Không có dữ liệu cho mục này.
           </p>
@@ -187,7 +187,7 @@ export function LatestPage() {
           {grouped.map((section) => (
             <section key={section.key}>
               <h2 className="mb-3 flex items-center gap-2 text-lg font-bold text-white">
-                <CalendarDays className="h-4 w-4 text-[#E50914]" />
+                <CalendarDays className="h-4 w-4 text-cyan-400" />
                 <span>{section.title}</span>
                 <span className="text-xs font-medium text-neutral-400">
                   ({section.movies.length})

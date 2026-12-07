@@ -27,6 +27,7 @@ export const MovieCard = memo(function MovieCard({
 
   const handleWatch = (e: React.MouseEvent) => {
     e.stopPropagation();
+    closePreview(true);
     navigate(`/watch/${movie.slug}`);
   };
 
@@ -38,6 +39,7 @@ export const MovieCard = memo(function MovieCard({
 
   const handleOpenInfo = (e: React.MouseEvent) => {
     e.stopPropagation();
+    closePreview(true);
     openMovieModal(movie);
   };
 
@@ -49,14 +51,14 @@ export const MovieCard = memo(function MovieCard({
         className="group relative flex shrink-0 cursor-pointer items-end select-none w-[190px] sm:w-[220px] md:w-[245px]"
       >
         <span
-          className={`top10-rank z-10 -mr-5 sm:-mr-6 pb-1 text-[105px] sm:text-[128px] md:text-[148px] group-hover:scale-105 ${
+          className={`vx-rank z-10 -mr-5 sm:-mr-6 pb-1 text-[105px] sm:text-[128px] md:text-[148px] ${
             rank && rank >= 10 ? 'tracking-tighter -mr-7 sm:-mr-8' : ''
           }`}
         >
           {rank}
         </span>
 
-        <div className="card-shine relative z-20 aspect-[2/3] w-[124px] sm:w-[144px] md:w-[162px] overflow-hidden rounded-md bg-neutral-900 shadow-lg ring-1 ring-white/10 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.04] group-hover:ring-white/45 will-change-transform">
+        <div className="vx-card card-shine relative z-20 aspect-[2/3] w-[124px] sm:w-[144px] md:w-[162px] overflow-hidden rounded-xl bg-[#0D1524] shadow-lg ring-1 ring-cyan-400/15">
           {posterSrc ? (
             <img
               src={posterSrc}
@@ -66,15 +68,15 @@ export const MovieCard = memo(function MovieCard({
               className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center bg-neutral-800 p-2 text-center text-xs text-neutral-400">
+            <div className="flex h-full w-full items-center justify-center bg-[#0E1726] p-2 text-center text-xs text-neutral-400">
               {movie.name}
             </div>
           )}
 
-          <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent opacity-85 transition-opacity duration-300 group-hover:opacity-100" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#070B12]/95 via-[#070B12]/20 to-transparent opacity-90 transition-opacity duration-300 group-hover:opacity-100" />
 
           {movie.quality && (
-            <span className="absolute top-2 right-2 rounded bg-[#E50914] px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white shadow">
+            <span className="absolute top-2 right-2 rounded-md bg-gradient-to-r from-emerald-500 to-cyan-500 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide text-slate-950 shadow">
               {movie.quality}
             </span>
           )}
@@ -84,7 +86,7 @@ export const MovieCard = memo(function MovieCard({
               {movie.name}
             </p>
             {movie.episode_current && (
-              <p className="mt-0.5 text-[11px] font-medium text-neutral-300">
+              <p className="mt-0.5 text-[11px] font-medium text-cyan-200/85">
                 {movie.episode_current}
               </p>
             )}
@@ -105,7 +107,7 @@ export const MovieCard = memo(function MovieCard({
       }}
       onMouseEnter={(e) => schedulePreview(movie, e.currentTarget)}
       onMouseLeave={cancelScheduledPreview}
-      className="card-shine group relative aspect-video w-[235px] sm:w-[270px] md:w-[295px] shrink-0 cursor-pointer overflow-hidden rounded-md bg-neutral-900 ring-1 ring-white/10 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:z-20 hover:scale-[1.05] hover:ring-[#E50914]/70 hover:shadow-[0_14px_34px_rgba(0,0,0,0.85)] will-change-transform"
+      className="vx-card card-shine group relative aspect-video w-[235px] sm:w-[270px] md:w-[295px] shrink-0 cursor-pointer overflow-hidden rounded-xl bg-[#0D1420] ring-1 ring-cyan-400/15 hover:z-20"
     >
       {backdropSrc ? (
         <img
@@ -122,28 +124,28 @@ export const MovieCard = memo(function MovieCard({
           className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
         />
       ) : (
-        <div className="flex h-full w-full items-center justify-center bg-neutral-800 p-3 text-center text-sm text-neutral-400">
+        <div className="flex h-full w-full items-center justify-center bg-[#0E1726] p-3 text-center text-sm text-neutral-400">
           {movie.name}
         </div>
       )}
 
-      <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/25 to-black/15" />
+      <div className="absolute inset-0 bg-gradient-to-t from-[#070B12]/95 via-[#070B12]/25 to-black/15" />
 
       <div className="absolute top-2 left-2 flex items-center gap-1.5">
         {movie.quality && (
-          <span className="rounded bg-[#E50914] px-1.5 py-0.5 text-[10px] font-bold uppercase text-white shadow">
+          <span className="rounded-md bg-gradient-to-r from-emerald-500 to-cyan-500 px-1.5 py-0.5 text-[10px] font-extrabold uppercase text-slate-950 shadow">
             {movie.quality}
           </span>
         )}
         {movie.lang && movie.lang.toLowerCase().includes('thuyết minh') && (
-          <span className="rounded bg-amber-500/95 px-1.5 py-0.5 text-[10px] font-bold text-black shadow">
+          <span className="rounded-md bg-sky-400/95 px-1.5 py-0.5 text-[10px] font-bold text-slate-950 shadow">
             TM
           </span>
         )}
       </div>
 
       {movie.episode_current && (
-        <span className="absolute top-2 right-2 rounded bg-black/80 px-2 py-0.5 text-[11px] font-semibold text-neutral-100 border border-white/15">
+        <span className="absolute top-2 right-2 rounded-md border border-cyan-400/20 bg-[#070B12]/80 px-2 py-0.5 text-[11px] font-semibold text-cyan-100 backdrop-blur-xs">
           {movie.episode_current}
         </span>
       )}
@@ -164,7 +166,7 @@ export const MovieCard = memo(function MovieCard({
             type="button"
             onClick={handleWatch}
             title="Xem ngay"
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-black transition-transform duration-150 hover:scale-110 hover:bg-neutral-200 cursor-pointer shadow"
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 transition-transform duration-150 hover:scale-110 cursor-pointer shadow"
           >
             <Play className="h-4 w-4 fill-current ml-0.5" />
           </button>
@@ -173,7 +175,7 @@ export const MovieCard = memo(function MovieCard({
             type="button"
             onClick={handleToggleList}
             title={saved ? 'Xóa khỏi danh sách' : 'Thêm vào danh sách'}
-            className={`flex h-8 w-8 items-center justify-center rounded-full border border-white/50 bg-black/75 text-white transition-transform duration-150 hover:scale-110 hover:border-white hover:bg-black cursor-pointer ${
+            className={`flex h-8 w-8 items-center justify-center rounded-full border border-cyan-400/35 bg-[#070B12]/80 text-white transition-transform duration-150 hover:scale-110 hover:border-emerald-400 cursor-pointer ${
               popKey > 0 ? 'animate-pop' : ''
             }`}
           >
@@ -183,7 +185,7 @@ export const MovieCard = memo(function MovieCard({
             type="button"
             onClick={handleOpenInfo}
             title="Chi tiết"
-            className="hidden sm:flex h-8 w-8 items-center justify-center rounded-full border border-white/50 bg-black/75 text-white transition-transform duration-150 hover:scale-110 hover:border-white hover:bg-black cursor-pointer"
+            className="hidden sm:flex h-8 w-8 items-center justify-center rounded-full border border-cyan-400/35 bg-[#070B12]/80 text-white transition-transform duration-150 hover:scale-110 hover:border-cyan-300 cursor-pointer"
           >
             <Info className="h-4 w-4" />
           </button>

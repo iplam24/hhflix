@@ -24,12 +24,12 @@ export function MyListPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 rounded-lg bg-[#1b1b1b] p-1 border border-white/10">
+        <div className="flex items-center gap-2 rounded-full bg-[#0D1420] p-1 border border-cyan-400/20">
           <button
             type="button"
             onClick={() => setTab('list')}
-            className={`rounded-md px-4 py-1.5 text-xs sm:text-sm font-semibold transition cursor-pointer ${
-              tab === 'list' ? 'bg-[#E50914] text-white' : 'text-neutral-300 hover:text-white'
+            className={`rounded-full px-4 py-1.5 text-xs sm:text-sm font-semibold transition cursor-pointer ${
+              tab === 'list' ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold' : 'text-neutral-300 hover:text-white'
             }`}
           >
             Danh sách của tôi ({myList.length})
@@ -37,8 +37,8 @@ export function MyListPage() {
           <button
             type="button"
             onClick={() => setTab('history')}
-            className={`rounded-md px-4 py-1.5 text-xs sm:text-sm font-semibold transition cursor-pointer ${
-              tab === 'history' ? 'bg-[#E50914] text-white' : 'text-neutral-300 hover:text-white'
+            className={`rounded-full px-4 py-1.5 text-xs sm:text-sm font-semibold transition cursor-pointer ${
+              tab === 'history' ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold' : 'text-neutral-300 hover:text-white'
             }`}
           >
             Lịch sử xem ({history.length})
@@ -48,7 +48,7 @@ export function MyListPage() {
 
       {tab === 'list' ? (
         myList.length === 0 ? (
-          <div className="rounded-xl border border-white/10 bg-[#181818] py-16 text-center">
+          <div className="rounded-2xl border border-cyan-400/15 bg-[#0D1420] py-16 text-center">
             <p className="text-base font-semibold text-neutral-200">
               Danh sách của bạn đang trống.
             </p>
@@ -57,7 +57,7 @@ export function MyListPage() {
             </p>
             <Link
               to="/browse"
-              className="mt-4 inline-block rounded-md bg-[#E50914] px-5 py-2 text-sm font-bold text-white hover:bg-[#c80812]"
+              className="mt-4 inline-block rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 px-5 py-2 text-sm font-extrabold text-slate-950"
             >
               Khám phá kho phim
             </Link>
@@ -85,7 +85,7 @@ export function MyListPage() {
                   type="button"
                   onClick={() => removeFromMyList(item.slug)}
                   title="Xóa khỏi danh sách"
-                  className="absolute top-2 left-2 z-30 flex h-7 w-7 items-center justify-center rounded-full bg-black/80 text-neutral-300 opacity-0 transition-opacity hover:bg-[#E50914] hover:text-white group-hover/saved:opacity-100 cursor-pointer"
+                  className="absolute top-2 left-2 z-30 flex h-7 w-7 items-center justify-center rounded-full bg-[#070B12]/80 text-neutral-300 opacity-0 transition-opacity hover:bg-cyan-500 hover:text-slate-950 group-hover/saved:opacity-100 cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -94,13 +94,13 @@ export function MyListPage() {
           </div>
         )
       ) : history.length === 0 ? (
-        <div className="rounded-xl border border-white/10 bg-[#181818] py-16 text-center">
+        <div className="rounded-2xl border border-cyan-400/15 bg-[#0D1420] py-16 text-center">
           <p className="text-base font-semibold text-neutral-200">
             Chưa có lịch sử xem phim.
           </p>
           <Link
             to="/"
-            className="mt-4 inline-block rounded-md bg-[#E50914] px-5 py-2 text-sm font-bold text-white hover:bg-[#c80812]"
+            className="mt-4 inline-block rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 px-5 py-2 text-sm font-extrabold text-slate-950"
           >
             Xem phim ngay
           </Link>
@@ -129,7 +129,7 @@ export function MyListPage() {
                 <div
                   key={item.slug}
                   onClick={() => navigate(`/watch/${item.slug}/${item.episodeSlug}`)}
-                  className="group relative aspect-video cursor-pointer overflow-hidden rounded-md bg-neutral-900 ring-1 ring-white/10 hover:ring-white/45"
+                  className="vx-card group relative aspect-video cursor-pointer overflow-hidden rounded-xl bg-[#0D1420] ring-1 ring-cyan-400/15"
                 >
                   {imgSrc && (
                     <img src={imgSrc} alt={item.name} className="h-full w-full object-cover" />
@@ -143,13 +143,13 @@ export function MyListPage() {
                       removeProgress(item.slug);
                     }}
                     title="Xóa khỏi lịch sử"
-                    className="absolute top-2 right-2 z-20 flex h-7 w-7 items-center justify-center rounded-full bg-black/80 text-neutral-300 hover:bg-[#E50914] hover:text-white cursor-pointer"
+                    className="absolute top-2 right-2 z-20 flex h-7 w-7 items-center justify-center rounded-full bg-[#070B12]/80 text-neutral-300 hover:bg-cyan-500 hover:text-slate-950 cursor-pointer"
                   >
                     <X className="h-4 w-4" />
                   </button>
 
                   <div className="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity group-hover:opacity-100">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white/90 text-black shadow-lg">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 shadow-lg">
                       <Play className="h-6 w-6 fill-current ml-0.5" />
                     </div>
                   </div>
@@ -162,8 +162,11 @@ export function MyListPage() {
                     </p>
                   </div>
 
-                  <div className="absolute inset-x-0 bottom-0 h-1 bg-white/25">
-                    <div className="h-full bg-[#E50914]" style={{ width: `${pct}%` }} />
+                  <div className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
+                    <div
+                      className="h-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-500"
+                      style={{ width: `${pct}%` }}
+                    />
                   </div>
                 </div>
               );

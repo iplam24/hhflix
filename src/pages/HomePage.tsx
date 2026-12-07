@@ -119,7 +119,7 @@ export function HomePage() {
   }, []);
 
   return (
-    <main className="min-h-screen bg-[#141414]">
+    <main className="min-h-screen bg-[#070B12] vx-ambient-mesh">
       <HeroBillboard movies={latest.items} loading={latest.loading} />
 
       <div className="relative z-20 -mt-10 sm:-mt-16 space-y-2 pb-6">

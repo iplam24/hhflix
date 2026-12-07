@@ -36,7 +36,7 @@ interface QualityLevel {
 
 type PictureMode = 'hd_plus' | 'cinema' | 'original';
 
-const PICTURE_MODE_KEY = 'hhflix_picture_mode';
+const PICTURE_MODE_KEY = 'vxphim_picture_mode';
 const PICTURE_MODES: {
   id: PictureMode;
   label: string;
@@ -47,13 +47,13 @@ const PICTURE_MODES: {
     id: 'hd_plus',
     label: 'Siêu nét HD+',
     shortLabel: 'HD+',
-    filter: 'url(#hhflix-sharpen) contrast(1.06) saturate(1.08)',
+    filter: 'url(#vxphim-sharpen) contrast(1.06) saturate(1.08)',
   },
   {
     id: 'cinema',
     label: 'Điện ảnh',
     shortLabel: 'Cinema',
-    filter: 'url(#hhflix-sharpen) contrast(1.1) saturate(1.15) brightness(0.98)',
+    filter: 'url(#vxphim-sharpen) contrast(1.1) saturate(1.15) brightness(0.98)',
   },
   {
     id: 'original',
@@ -455,7 +455,7 @@ export function HlsPlayer({
     <div className="space-y-3">
       <svg width="0" height="0" className="absolute pointer-events-none" aria-hidden="true">
         <defs>
-          <filter id="hhflix-sharpen">
+          <filter id="vxphim-sharpen">
             <feConvolveMatrix
               order="3"
               preserveAlpha="true"
@@ -564,7 +564,7 @@ export function HlsPlayer({
             {/* Buffering Spinner */}
             {buffering && !errorMsg && (
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25">
-                <div className="h-12 w-12 animate-spin rounded-full border-4 border-white/20 border-t-[#E50914]" />
+                <div className="h-12 w-12 animate-spin rounded-full border-4 border-cyan-500/20 border-t-emerald-400" />
               </div>
             )}
 
@@ -589,7 +589,7 @@ export function HlsPlayer({
                 type="button"
                 onClick={togglePlay}
                 aria-label="Phát video"
-                className="btn-sheen absolute inset-0 m-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#E50914]/90 text-white shadow-2xl transition-transform duration-200 hover:scale-110 hover:bg-[#E50914] cursor-pointer"
+                className="btn-sheen absolute inset-0 m-auto flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 shadow-[0_0_28px_rgba(6,182,212,0.45)] transition-transform duration-200 hover:scale-110 cursor-pointer"
               >
                 <Play className="h-8 w-8 fill-current ml-1" />
               </button>
@@ -609,7 +609,7 @@ export function HlsPlayer({
                       setErrorMsg(null);
                       setMode('embed');
                     }}
-                    className="inline-flex items-center gap-2 rounded-md bg-[#E50914] px-4 py-2 text-sm font-bold text-white hover:bg-[#c80812] cursor-pointer"
+                    className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 px-4 py-2 text-sm font-extrabold text-slate-950 cursor-pointer"
                   >
                     <ExternalLink className="h-4 w-4" />
                     <span>{autoSwitching ? 'Chuyển ngay' : 'Chuyển sang Embed Player'}</span>
@@ -650,13 +650,13 @@ export function HlsPlayer({
               </div>
             )}
 
-            {/* Netflix Control Bar */}
+            {/* VXPHIM Control Bar */}
             <div
               className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-3 sm:px-5 pt-10 pb-3 transition-opacity duration-300 ${
                 controlsVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
               }`}
             >
-              {/* Seek timeline with glowing red thumb */}
+              {/* Seek timeline with glowing cyan thumb */}
               <div className="group/bar relative mb-3 flex h-4 items-center">
                 <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-white/25 transition-all group-hover/bar:h-2">
                   <div
@@ -664,12 +664,12 @@ export function HlsPlayer({
                     style={{ width: `${bufferedPct}%` }}
                   />
                   <div
-                    className="absolute inset-y-0 left-0 bg-[#E50914]"
+                    className="absolute inset-y-0 left-0 bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-500"
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>
                 <div
-                  className="pointer-events-none absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#E50914] opacity-0 shadow-[0_0_10px_rgba(229,9,20,0.9)] ring-2 ring-white transition-opacity group-hover/bar:opacity-100"
+                  className="pointer-events-none absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-400 opacity-0 shadow-[0_0_12px_rgba(34,211,238,0.9)] ring-2 ring-white transition-opacity group-hover/bar:opacity-100"
                   style={{ left: `${progressPct}%` }}
                 />
                 <input
@@ -694,7 +694,7 @@ export function HlsPlayer({
                     type="button"
                     onClick={togglePlay}
                     title={playing ? 'Tạm dừng (Space)' : 'Phát (Space)'}
-                    className="text-white hover:text-[#E50914] transition cursor-pointer"
+                    className="text-white hover:text-cyan-400 transition cursor-pointer"
                   >
                     {playing ? (
                       <Pause className="h-5 w-5 sm:h-6 sm:w-6 fill-current" />
@@ -750,7 +750,7 @@ export function HlsPlayer({
                         }
                       }}
                       aria-label="Âm lượng"
-                      className="hidden sm:block w-16 md:w-20 accent-[#E50914] cursor-pointer"
+                      className="hidden sm:block w-16 md:w-20 accent-cyan-400 cursor-pointer"
                     />
                   </div>
 
@@ -768,10 +768,10 @@ export function HlsPlayer({
                     type="button"
                     onClick={cyclePictureMode}
                     title={`Chế độ hình ảnh: ${activePictureConfig.label} (bấm để đổi)`}
-                    className={`rounded px-2 py-0.5 text-[11px] font-bold tracking-wide transition cursor-pointer ${
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold tracking-wide transition cursor-pointer ${
                       pictureMode === 'original'
                         ? 'bg-white/10 text-neutral-300 hover:bg-white/20'
-                        : 'bg-[#E50914]/90 text-white hover:bg-[#E50914] shadow-sm'
+                        : 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 shadow-sm'
                     }`}
                   >
                     {activePictureConfig.shortLabel}
@@ -815,7 +815,7 @@ export function HlsPlayer({
                   </button>
 
                   {settingsOpen && (
-                    <div className="absolute right-0 bottom-10 z-40 w-56 rounded-lg border border-white/15 bg-[#1b1b1b]/95 p-3 shadow-2xl backdrop-blur-md">
+                    <div className="absolute right-0 bottom-10 z-40 w-56 rounded-xl border border-cyan-400/20 bg-[#0B1320]/96 p-3 shadow-2xl backdrop-blur-xl">
                       <div className="mb-3">
                         <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-neutral-400">
                           Độ phân giải
@@ -827,7 +827,7 @@ export function HlsPlayer({
                               onClick={() => handleQualityChange(-1)}
                               className={`rounded px-2 py-1 text-xs font-semibold cursor-pointer ${
                                 currentLevel === -1
-                                  ? 'bg-[#E50914] text-white'
+                                  ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold'
                                   : 'bg-white/10 text-neutral-300 hover:bg-white/20'
                               }`}
                             >
@@ -840,7 +840,7 @@ export function HlsPlayer({
                                 onClick={() => handleQualityChange(lvl.index)}
                                 className={`rounded px-2 py-1 text-xs font-semibold cursor-pointer ${
                                   currentLevel === lvl.index
-                                    ? 'bg-[#E50914] text-white'
+                                    ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold'
                                     : 'bg-white/10 text-neutral-300 hover:bg-white/20'
                                 }`}
                               >
@@ -850,7 +850,7 @@ export function HlsPlayer({
                           </div>
                         ) : (
                           <div className="space-y-1">
-                            <span className="inline-block rounded bg-[#E50914] px-2.5 py-1 text-xs font-semibold text-white">
+                            <span className="inline-block rounded bg-gradient-to-r from-emerald-400 to-cyan-400 px-2.5 py-1 text-xs font-bold text-slate-950">
                               {detectedRes ? `${detectedRes} (Nguồn cố định)` : 'FHD (Nguồn cố định)'}
                             </span>
                             <p className="text-[11px] text-neutral-400">
@@ -872,7 +872,7 @@ export function HlsPlayer({
                               onClick={() => handlePictureModeChange(pm.id)}
                               className={`rounded px-2 py-1 text-xs font-semibold cursor-pointer ${
                                 pictureMode === pm.id
-                                  ? 'bg-[#E50914] text-white'
+                                  ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold'
                                   : 'bg-white/10 text-neutral-300 hover:bg-white/20'
                               }`}
                             >
@@ -935,9 +935,9 @@ export function HlsPlayer({
             <button
               type="button"
               onClick={() => setMode('hls')}
-              className={`rounded px-2.5 py-1 font-semibold transition cursor-pointer ${
+              className={`rounded-full px-3 py-1 font-semibold transition cursor-pointer ${
                 mode === 'hls'
-                  ? 'bg-[#E50914] text-white'
+                  ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold'
                   : 'bg-white/10 text-neutral-300 hover:bg-white/20'
               }`}
             >
@@ -946,9 +946,9 @@ export function HlsPlayer({
             <button
               type="button"
               onClick={() => setMode('embed')}
-              className={`rounded px-2.5 py-1 font-semibold transition cursor-pointer ${
+              className={`rounded-full px-3 py-1 font-semibold transition cursor-pointer ${
                 mode === 'embed'
-                  ? 'bg-[#E50914] text-white'
+                  ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold'
                   : 'bg-white/10 text-neutral-300 hover:bg-white/20'
               }`}
             >

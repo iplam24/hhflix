@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { useMyList } from '../hooks/useMyList';
+import { BrandLogo } from './BrandLogo';
 import { InstallAppButton } from './InstallAppButton';
 import { NavbarSearch } from './NavbarSearch';
 
@@ -60,25 +61,25 @@ export function Navbar() {
       : '';
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `relative py-1 text-sm font-medium transition-colors after:absolute after:bottom-0 after:left-0 after:h-[2px] after:w-full after:rounded-full after:bg-[#E50914] after:transition-transform after:duration-200 ${
+    `rounded-full px-3 py-1.5 text-sm font-medium transition-all duration-200 ${
       isActive
-        ? 'text-white font-semibold after:scale-x-100'
-        : 'text-neutral-300 hover:text-white after:scale-x-0 hover:after:scale-x-100'
+        ? 'bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 text-emerald-300 font-semibold ring-1 ring-cyan-400/35 shadow-[0_0_14px_rgba(6,182,212,0.18)]'
+        : 'text-neutral-300 hover:bg-white/5 hover:text-white'
     }`;
 
   const browseItemClass = (active: boolean) =>
-    `relative py-1 text-sm font-medium transition-colors after:absolute after:bottom-0 after:left-0 after:h-[2px] after:w-full after:rounded-full after:bg-[#E50914] after:transition-transform after:duration-200 ${
+    `rounded-full px-3 py-1.5 text-sm font-medium transition-all duration-200 ${
       active
-        ? 'text-white font-semibold after:scale-x-100'
-        : 'text-neutral-300 hover:text-white after:scale-x-0 hover:after:scale-x-100'
+        ? 'bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 text-emerald-300 font-semibold ring-1 ring-cyan-400/35 shadow-[0_0_14px_rgba(6,182,212,0.18)]'
+        : 'text-neutral-300 hover:bg-white/5 hover:text-white'
     }`;
 
   return (
     <header
       className={`fixed top-0 left-0 right-0 z-40 transition-all duration-300 ${
         scrolled
-          ? 'bg-[#141414]/95 backdrop-blur-md shadow-[0_8px_30px_rgba(0,0,0,0.65)]'
-          : 'bg-gradient-to-b from-black/85 via-black/45 to-transparent'
+          ? 'bg-[#070B12]/88 backdrop-blur-xl border-b border-cyan-400/15 shadow-[0_8px_32px_rgba(0,0,0,0.65)]'
+          : 'bg-gradient-to-b from-[#070B12]/90 via-[#070B12]/45 to-transparent'
       }`}
     >
       <div
@@ -88,21 +89,17 @@ export function Navbar() {
         <div
           ref={progressBarRef}
           style={{ transform: 'scaleX(0)' }}
-          className="h-full w-full origin-left bg-[#E50914] shadow-[0_0_8px_rgba(229,9,20,0.75)] will-change-transform"
+          className="h-full w-full origin-left bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-500 shadow-[0_0_10px_rgba(6,182,212,0.75)] will-change-transform"
         />
       </div>
+
       <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between px-4 sm:px-8 lg:px-12">
-        <div className="flex items-center gap-6 lg:gap-8">
-          <Link to="/" className="flex items-baseline gap-2 group">
-            <span className="font-display text-3xl sm:text-[34px] tracking-wider text-[#E50914] transition-transform group-hover:scale-[1.03]">
-              HHFLIX
-            </span>
-            <span className="hidden sm:inline-block rounded border border-white/20 bg-white/10 px-1.5 py-0.5 text-[10px] font-bold tracking-widest text-neutral-200">
-              CINEMA
-            </span>
+        <div className="flex items-center gap-5 lg:gap-7">
+          <Link to="/" className="group transition-transform duration-200 hover:scale-[1.02]">
+            <BrandLogo size="md" showSubtitle />
           </Link>
 
-          <nav className="hidden lg:flex items-center gap-5">
+          <nav className="hidden lg:flex items-center gap-1.5">
             <NavLink to="/" end className={navLinkClass}>
               Trang chủ
             </NavLink>
@@ -136,7 +133,7 @@ export function Navbar() {
             <NavLink to="/my-list" className={navLinkClass}>
               Danh sách
               {myList.length > 0 && (
-                <span className="ml-1.5 rounded-full bg-white/15 px-1.5 py-0.5 text-[11px] text-neutral-200">
+                <span className="ml-1.5 rounded-full bg-cyan-500/20 px-1.5 py-0.5 text-[11px] font-bold text-cyan-200">
                   {myList.length}
                 </span>
               )}
@@ -166,50 +163,50 @@ export function Navbar() {
       </div>
 
       {mobileOpen && (
-        <div className="border-t border-white/10 bg-[#141414]/98 px-4 py-4 lg:hidden animate-fadeIn">
+        <div className="border-t border-cyan-400/15 bg-[#070B12]/98 px-4 py-4 lg:hidden animate-fadeIn">
           <nav className="flex flex-col gap-3">
-            <Link to="/" className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white">
+            <Link to="/" className="py-1.5 text-sm font-medium text-neutral-200 hover:text-emerald-300">
               Trang chủ
             </Link>
             <Link
               to="/latest"
-              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
+              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-emerald-300"
             >
               Mới cập nhật
             </Link>
             <Link
               to="/browse?list=phim-bo"
-              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
+              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-emerald-300"
             >
               Phim Bộ
             </Link>
             <Link
               to="/browse?list=phim-le"
-              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
+              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-emerald-300"
             >
               Phim Lẻ
             </Link>
             <Link
               to="/browse?list=hoat-hinh"
-              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
+              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-emerald-300"
             >
               Hoạt Hình
             </Link>
             <Link
               to="/browse"
-              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
+              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-emerald-300"
             >
               Kho phim
             </Link>
             <Link
               to="/my-list"
-              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
+              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-emerald-300"
             >
               Danh sách của tôi ({myList.length})
             </Link>
             <Link
               to="/policy"
-              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
+              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-emerald-300"
             >
               Chính sách &amp; Miễn trừ
             </Link>

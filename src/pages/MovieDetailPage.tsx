@@ -63,8 +63,8 @@ export function MovieDetailPage() {
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-[#141414] pt-20">
-        <div className="h-[52vh] w-full animate-pulse bg-neutral-900" />
+      <main className="min-h-screen bg-[#070B12] pt-20">
+        <div className="h-[52vh] w-full animate-pulse bg-[#0E1726]" />
       </main>
     );
   }
@@ -100,7 +100,7 @@ export function MovieDetailPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#141414] pb-10">
+    <main className="min-h-screen bg-[#070B12] pb-10">
       {/* Cinematic Backdrop */}
       <div className="relative min-h-[58vh] w-full overflow-hidden pt-20 pb-10">
         {backdropUrl && (
@@ -110,8 +110,8 @@ export function MovieDetailPage() {
             className="absolute inset-0 h-full w-full object-cover opacity-45"
           />
         )}
-        <div className="absolute inset-0 bg-gradient-to-r from-[#141414] via-[#141414]/85 to-[#141414]/40" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#141414] via-transparent to-black/60" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#070B12] via-[#070B12]/85 to-[#070B12]/40" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#070B12] via-transparent to-black/60" />
 
         <div className="relative z-10 mx-auto max-w-[1600px] px-4 sm:px-8 lg:px-12">
           <Link
@@ -148,7 +148,7 @@ export function MovieDetailPage() {
                   </span>
                 )}
                 {movie.episode_current && (
-                  <span className="rounded bg-[#E50914] px-2 py-0.5 text-xs font-bold text-white">
+                  <span className="rounded-md bg-gradient-to-r from-emerald-500 to-cyan-500 px-2 py-0.5 text-xs font-extrabold text-slate-950">
                     {movie.episode_current}
                   </span>
                 )}

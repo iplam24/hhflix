@@ -4,7 +4,7 @@ import { DevToolsGuard } from './components/DevToolsGuard';
 import { Footer } from './components/Footer';
 import { MovieDetailModal } from './components/MovieDetailModal';
 import { Navbar } from './components/Navbar';
-import { NetflixHoverPreview } from './components/NetflixHoverPreview';
+import { QuickPreviewCard } from './components/QuickPreviewCard';
 import { HoverPreviewProvider } from './context/HoverPreviewContext';
 import { LibraryProvider } from './context/LibraryContext';
 import { ModalProvider } from './context/ModalContext';
@@ -36,7 +36,7 @@ const PolicyPage = lazy(() =>
 function RouteFallback() {
   return (
     <div className="flex min-h-[75vh] items-center justify-center">
-      <div className="h-10 w-10 animate-spin rounded-full border-4 border-white/15 border-t-[#E50914]" />
+      <div className="h-10 w-10 animate-spin rounded-full border-4 border-cyan-500/20 border-t-emerald-400" />
     </div>
   );
 }
@@ -71,12 +71,12 @@ export default function App() {
         <BrowserRouter>
           <ModalProvider>
             <HoverPreviewProvider>
-              <div className="flex min-h-screen flex-col bg-[#141414] text-white select-none">
+              <div className="flex min-h-screen flex-col bg-[#070B12] text-white select-none">
                 <Navbar />
                 <AnimatedRoutes />
                 <Footer />
                 <MovieDetailModal />
-                <NetflixHoverPreview />
+                <QuickPreviewCard />
                 <DevToolsGuard />
               </div>
             </HoverPreviewProvider>

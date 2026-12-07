@@ -19,6 +19,7 @@ import { useWatchHistory } from '../hooks/useWatchHistory';
 import { useMovieModal } from '../context/ModalContext';
 import { useHoverPreview } from '../context/HoverPreviewContext';
 import { PreviewVideo } from './PreviewVideo';
+import { VMark } from './BrandLogo';
 
 interface HeroBillboardProps {
   movies: MovieItem[];
@@ -35,6 +36,7 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
   const [prevBackdrop, setPrevBackdrop] = useState<string | null>(null);
   const [heroInView, setHeroInView] = useState(true);
   const [heroPreviewArmed, setHeroPreviewArmed] = useState(false);
+  const [heroVideoReady, setHeroVideoReady] = useState(false);
   const [previewEnabled, setPreviewEnabled] = useState(true);
   const [heroMuted, setHeroMuted] = useState(true);
 
@@ -104,6 +106,7 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
   // Delay hero HLS preview start by 2.2s for snappy initial slide settle
   useEffect(() => {
     setHeroPreviewArmed(false);
+    setHeroVideoReady(false);
     if (!current?.slug || !previewEnabled) return;
     const timer = window.setTimeout(() => {
       setHeroPreviewArmed(true);
@@ -135,7 +138,7 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
       rafId = 0;
       if (!parallaxRef.current) return;
       const offset = Math.min(window.scrollY * 0.16, 85);
-      parallaxRef.current.style.transform = `translate3d(0, ${offset.toFixed(1)}px, 0) scale(1.04)`;
+      parallaxRef.current.style.transform = `translate3d(0, ${offset.toFixed(1)}px, 0) scale3d(1.04, 1.04, 1)`;
     };
     const onScroll = () => {
       if (!rafId) {
@@ -151,8 +154,8 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
 
   if (loading || !current) {
     return (
-      <div className="relative h-[64vh] min-h-[450px] sm:h-[82vh] max-h-[820px] w-full skeleton-shimmer bg-neutral-900">
-        <div className="absolute inset-0 bg-gradient-to-t from-[#141414] via-transparent to-black/60" />
+      <div className="relative h-[64vh] min-h-[450px] sm:h-[82vh] max-h-[820px] w-full skeleton-shimmer bg-[#0B1320]">
+        <div className="absolute inset-0 bg-gradient-to-t from-[#070B12] via-transparent to-black/60" />
       </div>
     );
   }
@@ -184,7 +187,7 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
       ref={heroSectionRef}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
-      className="relative h-[64vh] min-h-[450px] sm:h-[82vh] max-h-[820px] w-full overflow-hidden bg-[#141414]"
+      className="relative h-[64vh] min-h-[450px] sm:h-[82vh] max-h-[820px] w-full overflow-hidden bg-[#070B12]"
     >
       {/* Parallax Backdrop Crossfade + Delayed HLS Preview */}
       <div
@@ -207,27 +210,31 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
             alt={current.name}
             decoding="async"
             fetchPriority="high"
-            className="absolute inset-0 h-full w-full object-cover object-center animate-kenburns animate-heroFade"
+            className={`absolute inset-0 h-full w-full object-cover object-center animate-heroFade ${
+              shouldPlayHeroVideo && heroVideoReady ? '' : 'animate-kenburns'
+            }`}
           />
         )}
         <PreviewVideo
           src={heroStreamUrl}
           active={shouldPlayHeroVideo}
           muted={heroMuted}
+          onReady={() => setHeroVideoReady(true)}
           className="absolute inset-0"
         />
       </div>
 
-      {/* Netflix layered vignettes */}
-      <div className="absolute inset-0 bg-gradient-to-r from-[#141414] via-[#141414]/65 to-transparent" />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#141414] via-[#141414]/25 to-black/45" />
+      {/* Deep Midnight Cinema Vignettes + Emerald/Cyan Ambient Aurora */}
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_60%_50%_at_75%_30%,rgba(6,182,212,0.16),transparent_65%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#070B12] via-[#070B12]/72 to-transparent" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#070B12] via-[#070B12]/25 to-[#070B12]/50" />
 
       {/* Staggered Content */}
-      <div className="relative z-10 mx-auto flex h-full max-w-[1600px] items-end px-4 pb-20 sm:items-center sm:px-8 sm:pb-12 lg:px-12">
+      <div className="relative z-10 mx-auto flex h-full max-w-[1600px] items-end px-4 pb-24 sm:items-center sm:px-8 sm:pb-16 lg:px-12">
         <div key={current.slug} className="max-w-xl lg:max-w-2xl space-y-3 sm:space-y-4">
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.22em] text-neutral-200 animate-heroItem stagger-1">
-            <span className="font-display text-lg text-[#E50914] tracking-wider">H</span>
-            <span>HHFLIX • PHIM MỚI TUYỂN CHỌN</span>
+          <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/25 bg-cyan-500/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-300 backdrop-blur-md animate-heroItem stagger-1">
+            <VMark className="h-4 w-4" />
+            <span>VXPHIM • TUYỂN CHỌN ĐẶC SẮC</span>
           </div>
 
           <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold leading-[1.08] tracking-tight text-white drop-shadow-lg animate-heroItem stagger-2">
@@ -235,7 +242,7 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
           </h1>
 
           {current.origin_name && (
-            <p className="text-sm sm:text-base font-medium text-neutral-300 animate-heroItem stagger-2">
+            <p className="text-sm sm:text-base font-medium text-cyan-100/80 animate-heroItem stagger-2">
               {current.origin_name}
             </p>
           )}
@@ -248,17 +255,17 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
             )}
             {current.year && <span className="text-neutral-200">{current.year}</span>}
             {current.quality && (
-              <span className="rounded border border-white/35 bg-white/10 px-1.5 py-0.5 text-[11px] font-bold text-white">
+              <span className="rounded-md border border-cyan-400/35 bg-cyan-500/10 px-2 py-0.5 text-[11px] font-bold text-cyan-200">
                 {current.quality}
               </span>
             )}
             {current.episode_current && (
-              <span className="rounded bg-[#E50914]/90 px-2 py-0.5 text-xs font-bold text-white">
+              <span className="rounded-md bg-gradient-to-r from-emerald-500 to-cyan-500 px-2.5 py-0.5 text-xs font-extrabold text-slate-950">
                 {current.episode_current}
               </span>
             )}
             {current.lang && (
-              <span className="rounded border border-white/20 bg-black/50 px-2 py-0.5 text-xs text-neutral-200">
+              <span className="rounded-md border border-white/20 bg-[#0B1320]/75 px-2 py-0.5 text-xs text-neutral-200">
                 {current.lang}
               </span>
             )}
@@ -275,7 +282,7 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
             <button
               type="button"
               onClick={handlePlay}
-              className="btn-sheen inline-flex items-center gap-2 rounded-md bg-white px-5 sm:px-7 py-2.5 sm:py-3 text-sm sm:text-base font-bold text-black transition-transform duration-200 hover:scale-[1.03] active:scale-[0.98] hover:bg-neutral-100 cursor-pointer shadow-lg"
+              className="btn-sheen inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-500 px-6 sm:px-7 py-2.5 sm:py-3 text-sm sm:text-base font-extrabold text-slate-950 shadow-[0_0_28px_rgba(6,182,212,0.35)] transition-transform duration-200 hover:scale-[1.03] active:scale-[0.98] cursor-pointer"
             >
               <Play className="h-5 w-5 fill-current" />
               <span>{progress ? `Xem tiếp (${progress.episodeName})` : 'Phát ngay'}</span>
@@ -284,9 +291,9 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
             <button
               type="button"
               onClick={() => openMovieModal(detail ?? current)}
-              className="inline-flex items-center gap-2 rounded-md bg-white/20 px-5 sm:px-6 py-2.5 sm:py-3 text-sm sm:text-base font-semibold text-white backdrop-blur-sm transition-transform duration-200 hover:scale-[1.03] active:scale-[0.98] hover:bg-white/30 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-full border border-cyan-400/25 bg-[#0D1726]/80 px-5 sm:px-6 py-2.5 sm:py-3 text-sm sm:text-base font-semibold text-white backdrop-blur-md transition-all duration-200 hover:scale-[1.03] hover:border-cyan-300/60 hover:bg-[#132238] active:scale-[0.98] cursor-pointer"
             >
-              <Info className="h-5 w-5" />
+              <Info className="h-5 w-5 text-cyan-300" />
               <span>Thông tin chi tiết</span>
             </button>
 
@@ -298,27 +305,29 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
                 setPopKey((k) => k + 1);
               }}
               title={saved ? 'Xóa khỏi danh sách' : 'Thêm vào danh sách'}
-              className={`flex h-11 w-11 items-center justify-center rounded-full border-2 border-white/60 bg-black/50 text-white transition-transform duration-200 hover:scale-110 hover:border-white hover:bg-black/80 cursor-pointer ${
-                popKey > 0 ? 'animate-pop' : ''
-              }`}
+              className={`flex h-11 w-11 items-center justify-center rounded-full border transition-all duration-200 hover:scale-110 cursor-pointer ${
+                saved
+                  ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-300'
+                  : 'border-cyan-400/35 bg-[#0B1320]/70 text-white hover:border-cyan-300 hover:bg-[#132238]'
+              } ${popKey > 0 ? 'animate-pop' : ''}`}
             >
-              {saved ? <Check className="h-5 w-5 text-emerald-400" /> : <Plus className="h-5 w-5" />}
+              {saved ? <Check className="h-5 w-5" /> : <Plus className="h-5 w-5" />}
             </button>
           </div>
         </div>
       </div>
 
-      {/* Bottom-right slide & live preview controls */}
-      <div className="absolute bottom-14 sm:bottom-20 right-4 sm:right-10 z-20 flex items-center gap-2.5">
+      {/* Bottom-right Filmstrip Thumbnail Switcher & Preview Controls */}
+      <div className="absolute bottom-14 sm:bottom-18 right-4 sm:right-10 z-20 flex items-center gap-2.5">
         <button
           type="button"
           onClick={() => setPreviewEnabled((prev) => !prev)}
           aria-label={previewEnabled ? 'Tắt video preview nền' : 'Bật video preview nền'}
           title={previewEnabled ? 'Tắt preview nền' : 'Bật preview nền'}
-          className={`flex h-8 w-8 items-center justify-center rounded-full border transition-all duration-200 hover:scale-110 cursor-pointer ${
+          className={`flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-md transition-all duration-200 hover:scale-110 cursor-pointer ${
             previewEnabled
-              ? 'border-white/35 bg-black/55 text-white hover:border-white hover:bg-black/85'
-              : 'border-white/15 bg-black/40 text-neutral-400 hover:border-white/40 hover:text-white'
+              ? 'border-cyan-400/40 bg-[#0B1320]/75 text-cyan-200 hover:border-emerald-400'
+              : 'border-white/15 bg-[#0B1320]/50 text-neutral-400 hover:border-white/40 hover:text-white'
           }`}
         >
           <Film className="h-3.5 w-3.5" />
@@ -330,21 +339,25 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
             onClick={() => setHeroMuted((prev) => !prev)}
             aria-label={heroMuted ? 'Bật tiếng preview' : 'Tắt tiếng preview'}
             title={heroMuted ? 'Bật tiếng' : 'Tắt tiếng'}
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-white/35 bg-black/55 text-white transition-all duration-200 hover:scale-110 hover:border-white hover:bg-black/85 cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-cyan-400/40 bg-[#0B1320]/75 text-white backdrop-blur-md transition-all duration-200 hover:scale-110 hover:border-emerald-400 cursor-pointer"
           >
-            {heroMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            {heroMuted ? (
+              <VolumeX className="h-4 w-4 text-neutral-300" />
+            ) : (
+              <Volume2 className="h-4 w-4 text-emerald-400" />
+            )}
           </button>
         )}
 
         {featured.length > 1 && (
-          <>
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() =>
                 setActiveIndex((prev) => (prev - 1 + featured.length) % featured.length)
               }
               aria-label="Phim trước"
-              className="hidden sm:flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white/80 transition-transform duration-200 hover:scale-110 hover:bg-black/85 hover:text-white cursor-pointer"
+              className="hidden sm:flex h-8 w-8 items-center justify-center rounded-full border border-cyan-400/25 bg-[#0B1320]/75 text-white/85 backdrop-blur-md transition-transform duration-200 hover:scale-110 hover:border-emerald-400/60 hover:text-white cursor-pointer"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
@@ -352,20 +365,34 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
             <div className="flex items-center gap-1.5">
               {featured.map((item, idx) => {
                 const active = idx === activeIndex;
+                const thumb = getBackdropUrl(detailsMap[item.slug] ?? item);
                 return (
                   <button
                     key={item.slug}
                     type="button"
                     onClick={() => setActiveIndex(idx)}
                     aria-label={`Chọn ${item.name}`}
-                    className={`relative h-1.5 overflow-hidden rounded-full transition-all duration-300 cursor-pointer ${
-                      active ? 'w-9 bg-white/30' : 'w-2.5 bg-white/40 hover:bg-white/70'
+                    title={item.name}
+                    className={`relative aspect-video w-12 sm:w-16 overflow-hidden rounded-md bg-[#0E1726] transition-all duration-300 cursor-pointer ${
+                      active
+                        ? 'ring-2 ring-cyan-400 scale-105 opacity-100 shadow-[0_0_16px_rgba(34,211,238,0.4)]'
+                        : 'ring-1 ring-white/20 opacity-60 hover:opacity-95 hover:ring-cyan-400/50'
                     }`}
                   >
+                    {thumb ? (
+                      <img
+                        src={thumb}
+                        alt=""
+                        aria-hidden="true"
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : null}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
                     {active && (
                       <span
                         key={`${activeIndex}-${paused || !heroMuted}`}
-                        className={`absolute inset-0 rounded-full bg-[#E50914] ${
+                        className={`absolute inset-x-0 bottom-0 h-[3px] bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-500 ${
                           paused || !heroMuted ? '' : 'animate-slideProgress'
                         }`}
                       />
@@ -379,11 +406,11 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
               type="button"
               onClick={() => setActiveIndex((prev) => (prev + 1) % featured.length)}
               aria-label="Phim tiếp theo"
-              className="hidden sm:flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/55 text-white/80 transition-transform duration-200 hover:scale-110 hover:bg-black/85 hover:text-white cursor-pointer"
+              className="hidden sm:flex h-8 w-8 items-center justify-center rounded-full border border-cyan-400/25 bg-[#0B1320]/75 text-white/85 backdrop-blur-md transition-transform duration-200 hover:scale-110 hover:border-emerald-400/60 hover:text-white cursor-pointer"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
-          </>
+          </div>
         )}
       </div>
     </section>

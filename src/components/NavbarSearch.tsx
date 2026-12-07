@@ -22,7 +22,7 @@ function HighlightMatch({ text, query }: { text: string; query: string }) {
   return (
     <>
       {text.slice(0, idx)}
-      <mark className="rounded bg-[#E50914]/35 px-0.5 font-bold text-white">
+      <mark className="rounded bg-emerald-400/25 px-0.5 font-bold text-cyan-200">
         {text.slice(idx, idx + trimmed.length)}
       </mark>
       {text.slice(idx + trimmed.length)}
@@ -212,9 +212,9 @@ export function NavbarSearch() {
     <div ref={containerRef} className="relative">
       <form
         onSubmit={handleFormSubmit}
-        className={`flex items-center overflow-hidden rounded-sm transition-all duration-300 ${
+        className={`flex items-center overflow-hidden rounded-full transition-all duration-300 ${
           searchOpen
-            ? 'w-56 sm:w-80 border border-white/60 bg-black/90 px-2.5 py-1.5 shadow-lg'
+            ? 'w-56 sm:w-80 border border-cyan-400/45 bg-[#0B1320]/95 px-3 py-1.5 shadow-[0_0_20px_rgba(6,182,212,0.18)]'
             : 'w-9 border border-transparent bg-transparent'
         }`}
       >
@@ -275,7 +275,7 @@ export function NavbarSearch() {
         <div
           role="listbox"
           aria-label="Gợi ý tìm kiếm phim"
-          className="absolute right-0 top-full mt-2 w-[min(92vw,420px)] overflow-hidden rounded-xl border border-white/15 bg-[#181818]/98 shadow-[0_24px_60px_rgba(0,0,0,0.92)] backdrop-blur-xl z-50 animate-fadeIn"
+          className="absolute right-0 top-full mt-2 w-[min(92vw,420px)] overflow-hidden rounded-2xl border border-cyan-400/20 bg-[#0B1320]/98 shadow-[0_24px_60px_rgba(0,0,0,0.92),0_0_28px_rgba(6,182,212,0.12)] backdrop-blur-xl z-50 animate-fadeIn"
         >
           {!trimmedQuery ? (
             <div className="max-h-[75vh] overflow-y-auto p-3.5 space-y-4">
@@ -323,7 +323,7 @@ export function NavbarSearch() {
 
               <div>
                 <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-neutral-400">
-                  <Sparkles className="h-3.5 w-3.5 text-[#E50914]" />
+                  <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
                   <span>Gợi ý nổi bật</span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -332,7 +332,7 @@ export function NavbarSearch() {
                       key={kw}
                       type="button"
                       onClick={() => commitKeywordSearch(kw)}
-                      className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-neutral-200 transition-colors hover:border-[#E50914]/60 hover:bg-[#E50914]/15 hover:text-white cursor-pointer"
+                      className="rounded-full border border-cyan-400/20 bg-white/5 px-2.5 py-1 text-xs font-medium text-neutral-200 transition-colors hover:border-emerald-400/60 hover:bg-emerald-500/15 hover:text-white cursor-pointer"
                     >
                       {kw}
                     </button>
@@ -385,7 +385,7 @@ export function NavbarSearch() {
                             onClick={(e) => handleQuickPlay(e, movie)}
                             aria-label={`Phát ${movie.name}`}
                             title="Xem ngay"
-                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-white opacity-80 transition group-hover:bg-[#E50914] group-hover:opacity-100 cursor-pointer"
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-white opacity-80 transition group-hover:bg-gradient-to-r group-hover:from-emerald-400 group-hover:to-cyan-400 group-hover:text-slate-950 group-hover:opacity-100 cursor-pointer"
                           >
                             <Play className="h-3.5 w-3.5 fill-current translate-x-[0.5px]" />
                           </button>
@@ -461,7 +461,7 @@ export function NavbarSearch() {
                             onClick={(e) => handleQuickPlay(e, movie)}
                             aria-label={`Phát ${movie.name}`}
                             title="Xem ngay"
-                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-white opacity-80 transition group-hover:bg-[#E50914] group-hover:opacity-100 cursor-pointer"
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-white opacity-80 transition group-hover:bg-gradient-to-r group-hover:from-emerald-400 group-hover:to-cyan-400 group-hover:text-slate-950 group-hover:opacity-100 cursor-pointer"
                           >
                             <Play className="h-3.5 w-3.5 fill-current translate-x-[0.5px]" />
                           </button>
@@ -475,7 +475,7 @@ export function NavbarSearch() {
               <button
                 type="button"
                 onClick={() => commitKeywordSearch(trimmedQuery)}
-                className="flex items-center justify-center gap-2 border-t border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs font-semibold text-neutral-200 transition-colors hover:bg-[#E50914] hover:text-white cursor-pointer"
+                className="flex items-center justify-center gap-2 border-t border-cyan-400/15 bg-white/[0.03] px-4 py-2.5 text-xs font-semibold text-neutral-200 transition-colors hover:bg-gradient-to-r hover:from-emerald-500 hover:to-cyan-500 hover:text-slate-950 cursor-pointer"
               >
                 <Search className="h-3.5 w-3.5" />
                 <span className="truncate">

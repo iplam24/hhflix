@@ -188,7 +188,7 @@ export function WatchPage() {
   const saved = isInMyList(movie.slug);
 
   return (
-    <main className="min-h-screen bg-[#141414] pt-20 pb-12">
+    <main className="min-h-screen bg-[#070B12] pt-20 pb-12">
       <div className="mx-auto max-w-[1400px] px-4 sm:px-8">
         {/* Top bar */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -204,7 +204,7 @@ export function WatchPage() {
               <h1 className="truncate text-base sm:text-xl font-bold text-white">
                 {movie.name}
                 {currentEpisode && (
-                  <span className="ml-2 text-[#E50914]">• {currentEpisode.name}</span>
+                  <span className="ml-2 text-cyan-400">• {currentEpisode.name}</span>
                 )}
               </h1>
               <p className="truncate text-xs text-neutral-400">
@@ -247,7 +247,7 @@ export function WatchPage() {
         <div className="relative">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -inset-6 rounded-3xl bg-[radial-gradient(ellipse_at_center,rgba(229,9,20,0.18),rgba(229,9,20,0.04)_48%,transparent_72%)]"
+            className="pointer-events-none absolute -inset-6 rounded-3xl bg-[radial-gradient(ellipse_at_center,rgba(6,182,212,0.18),rgba(16,185,129,0.06)_48%,transparent_72%)]"
           />
           <div className="relative z-10">
             {currentEpisode ? (
@@ -263,7 +263,7 @@ export function WatchPage() {
                 onNextEpisode={() => nextEpisode && goToEpisode(nextEpisode.slug)}
               />
             ) : (
-              <div className="flex aspect-video w-full items-center justify-center rounded-lg border border-white/10 bg-[#181818] text-sm text-neutral-400">
+              <div className="flex aspect-video w-full items-center justify-center rounded-lg border border-cyan-400/15 bg-[#0D1420] text-sm text-neutral-400">
                 Phim hiện chưa có link phát.
               </div>
             )}
@@ -271,7 +271,7 @@ export function WatchPage() {
         </div>
 
         {/* Prev / Next bar */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#181818] px-4 py-3">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-cyan-400/15 bg-[#0D1420] px-4 py-3">
           <div className="text-xs sm:text-sm text-neutral-300">
             Đang phát:{' '}
             <strong className="text-white">
@@ -297,7 +297,7 @@ export function WatchPage() {
               type="button"
               disabled={!nextEpisode}
               onClick={() => nextEpisode && goToEpisode(nextEpisode.slug)}
-              className="inline-flex items-center gap-1 rounded-md bg-[#E50914] px-3 py-1.5 text-xs sm:text-sm font-semibold text-white disabled:opacity-35 hover:bg-[#c80812] cursor-pointer disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 px-3.5 py-1.5 text-xs sm:text-sm font-bold text-slate-950 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
             >
               <span>Tập sau</span>
               <ChevronRight className="h-4 w-4" />
@@ -306,7 +306,7 @@ export function WatchPage() {
         </div>
 
         {/* Episode Picker */}
-        <section className="mt-6 rounded-xl border border-white/10 bg-[#181818] p-4 sm:p-6">
+        <section className="mt-6 rounded-2xl border border-cyan-400/15 bg-[#0D1420] p-4 sm:p-6">
           <h2 className="mb-4 text-lg font-bold text-white">Danh sách tập</h2>
           <EpisodePicker
             servers={servers}
