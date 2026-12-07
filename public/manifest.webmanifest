@@ -1,13 +1,13 @@
 {
-  "name": "VXPHIM — Xem Phim Online",
-  "short_name": "VXPHIM",
+  "name": "X - Phim — Xem Phim Online",
+  "short_name": "X - Phim",
   "description": "Xem Phim Bộ, Phim Lẻ, Hoạt Hình và TV Shows chất lượng cao không quảng cáo.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#070B12",
-  "theme_color": "#070B12",
+  "background_color": "#090A0F",
+  "theme_color": "#090A0F",
   "lang": "vi",
   "icons": [
     {
@@ -29,9 +29,9 @@
       "purpose": "maskable"
     },
     {
-      "src": "/favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/icons/favicon.png",
+      "sizes": "64x64",
+      "type": "image/png",
       "purpose": "any"
     }
   ],

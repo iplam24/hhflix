@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { Menu, X } from 'lucide-react';
+import { Globe, Menu, X } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 import { useMyList } from '../hooks/useMyList';
 import { BrandLogo } from './BrandLogo';
 import { InstallAppButton } from './InstallAppButton';
@@ -9,26 +10,15 @@ import { NavbarSearch } from './NavbarSearch';
 export function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const progressBarRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const { myList } = useMyList();
+  const { lang, toggleLang, t } = useLanguage();
 
   useEffect(() => {
     let rafId = 0;
     const updateScrollState = () => {
       rafId = 0;
-      const y = window.scrollY;
-      setScrolled(y > 36);
-      if (progressBarRef.current) {
-        if (y <= 4) {
-          progressBarRef.current.style.transform = 'scaleX(0)';
-          return;
-        }
-        const doc = document.documentElement;
-        const scrollable = Math.max(1, doc.scrollHeight - window.innerHeight);
-        const ratio = Math.min(1, Math.max(0, y / scrollable));
-        progressBarRef.current.style.transform = `scaleX(${ratio.toFixed(4)})`;
-      }
+      setScrolled(window.scrollY > 36);
     };
     const onScroll = () => {
       if (!rafId) {
@@ -37,16 +27,8 @@ export function Navbar() {
     };
     updateScrollState();
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll, { passive: true });
-    const ro =
-      typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(() => onScroll())
-        : null;
-    ro?.observe(document.body);
     return () => {
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
-      ro?.disconnect();
       if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, []);
@@ -61,100 +43,96 @@ export function Navbar() {
       : '';
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `rounded-full px-3 py-1.5 text-sm font-medium transition-all duration-200 ${
-      isActive
-        ? 'bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 text-emerald-300 font-semibold ring-1 ring-cyan-400/35 shadow-[0_0_14px_rgba(6,182,212,0.18)]'
-        : 'text-neutral-300 hover:bg-white/5 hover:text-white'
+    `px-2.5 py-1.5 text-sm transition-colors duration-200 ${
+      isActive ? 'font-semibold text-white' : 'font-medium text-neutral-400 hover:text-white'
     }`;
 
   const browseItemClass = (active: boolean) =>
-    `rounded-full px-3 py-1.5 text-sm font-medium transition-all duration-200 ${
-      active
-        ? 'bg-gradient-to-r from-emerald-500/20 to-cyan-500/20 text-emerald-300 font-semibold ring-1 ring-cyan-400/35 shadow-[0_0_14px_rgba(6,182,212,0.18)]'
-        : 'text-neutral-300 hover:bg-white/5 hover:text-white'
+    `px-2.5 py-1.5 text-sm transition-colors duration-200 ${
+      active ? 'font-semibold text-white' : 'font-medium text-neutral-400 hover:text-white'
     }`;
 
   return (
     <header
-      className={`fixed top-0 left-0 right-0 z-40 transition-all duration-300 ${
+      className={`fixed top-0 left-0 right-0 z-40 border-b transition-colors duration-300 ${
         scrolled
-          ? 'bg-[#070B12]/88 backdrop-blur-xl border-b border-cyan-400/15 shadow-[0_8px_32px_rgba(0,0,0,0.65)]'
-          : 'bg-gradient-to-b from-[#070B12]/90 via-[#070B12]/45 to-transparent'
+          ? 'border-white/[0.08] bg-[#090A0F]/92 backdrop-blur-xl'
+          : 'border-transparent bg-gradient-to-b from-[#090A0F]/90 via-[#090A0F]/45 to-transparent'
       }`}
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute top-0 left-0 right-0 h-[2px] bg-white/5 overflow-hidden"
-      >
-        <div
-          ref={progressBarRef}
-          style={{ transform: 'scaleX(0)' }}
-          className="h-full w-full origin-left bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-500 shadow-[0_0_10px_rgba(6,182,212,0.75)] will-change-transform"
-        />
-      </div>
-
       <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between px-4 sm:px-8 lg:px-12">
-        <div className="flex items-center gap-5 lg:gap-7">
-          <Link to="/" className="group transition-transform duration-200 hover:scale-[1.02]">
-            <BrandLogo size="md" showSubtitle />
+        <div className="flex items-center gap-6 lg:gap-8">
+          <Link to="/" className="transition-opacity duration-200 hover:opacity-90">
+            <BrandLogo size="md" />
           </Link>
 
-          <nav className="hidden lg:flex items-center gap-1.5">
+          <nav className="hidden lg:flex items-center gap-1">
             <NavLink to="/" end className={navLinkClass}>
-              Trang chủ
+              {t.nav.home}
             </NavLink>
             <NavLink to="/latest" className={navLinkClass}>
-              Mới cập nhật
+              {t.nav.latest}
             </NavLink>
             <Link
               to="/browse?list=phim-bo"
               className={browseItemClass(browseList === 'phim-bo')}
             >
-              Phim Bộ
+              {t.nav.series}
             </Link>
             <Link
               to="/browse?list=phim-le"
               className={browseItemClass(browseList === 'phim-le')}
             >
-              Phim Lẻ
+              {t.nav.movies}
             </Link>
             <Link
               to="/browse?list=hoat-hinh"
               className={browseItemClass(browseList === 'hoat-hinh')}
             >
-              Hoạt Hình
+              {t.nav.animation}
             </Link>
             <Link
               to="/browse"
               className={browseItemClass(location.pathname === '/browse' && !browseList)}
             >
-              Kho phim
+              {t.nav.catalog}
             </Link>
             <NavLink to="/my-list" className={navLinkClass}>
-              Danh sách
+              {t.nav.myList}
               {myList.length > 0 && (
-                <span className="ml-1.5 rounded-full bg-cyan-500/20 px-1.5 py-0.5 text-[11px] font-bold text-cyan-200">
+                <span className="ml-1.5 rounded bg-white/10 px-1.5 py-0.5 text-[11px] font-medium text-neutral-300">
                   {myList.length}
                 </span>
               )}
             </NavLink>
             <NavLink to="/policy" className={navLinkClass}>
-              Chính sách
+              {t.nav.policy}
             </NavLink>
           </nav>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 sm:gap-3">
           <div className="hidden sm:block">
             <InstallAppButton />
           </div>
+
+          <button
+            type="button"
+            onClick={toggleLang}
+            aria-label={lang === 'vi' ? 'Switch to English' : 'Chuyển sang Tiếng Việt'}
+            title={lang === 'vi' ? 'Switch to English' : 'Chuyển sang Tiếng Việt'}
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs font-semibold text-neutral-300 transition-colors hover:border-white/25 hover:text-white cursor-pointer"
+          >
+            <Globe className="h-3.5 w-3.5 text-neutral-400" />
+            <span>{lang.toUpperCase()}</span>
+          </button>
 
           <NavbarSearch />
 
           <button
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
-            aria-label="Mở menu"
+            aria-label={t.nav.openMenu}
             className="flex h-9 w-9 items-center justify-center rounded-md text-neutral-200 hover:bg-white/10 lg:hidden cursor-pointer"
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -163,54 +141,62 @@ export function Navbar() {
       </div>
 
       {mobileOpen && (
-        <div className="border-t border-cyan-400/15 bg-[#070B12]/98 px-4 py-4 lg:hidden animate-fadeIn">
+        <div className="border-t border-white/10 bg-[#090A0F]/98 px-4 py-4 lg:hidden animate-fadeIn">
           <nav className="flex flex-col gap-3">
-            <Link to="/" className="py-1.5 text-sm font-medium text-neutral-200 hover:text-emerald-300">
-              Trang chủ
+            <Link to="/" className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white">
+              {t.nav.home}
             </Link>
             <Link
               to="/latest"
-              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-emerald-300"
+              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
             >
-              Mới cập nhật
+              {t.nav.latest}
             </Link>
             <Link
               to="/browse?list=phim-bo"
-              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-emerald-300"
+              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
             >
-              Phim Bộ
+              {t.nav.series}
             </Link>
             <Link
               to="/browse?list=phim-le"
-              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-emerald-300"
+              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
             >
-              Phim Lẻ
+              {t.nav.movies}
             </Link>
             <Link
               to="/browse?list=hoat-hinh"
-              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-emerald-300"
+              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
             >
-              Hoạt Hình
+              {t.nav.animation}
             </Link>
             <Link
               to="/browse"
-              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-emerald-300"
+              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
             >
-              Kho phim
+              {t.nav.catalog}
             </Link>
             <Link
               to="/my-list"
-              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-emerald-300"
+              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
             >
-              Danh sách của tôi ({myList.length})
+              {t.nav.myListFull} ({myList.length})
             </Link>
             <Link
               to="/policy"
-              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-emerald-300"
+              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
             >
-              Chính sách &amp; Miễn trừ
+              {t.nav.policyFull}
             </Link>
-            <div className="pt-1">
+            <div className="flex items-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={toggleLang}
+                className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-neutral-200 hover:bg-white/10 cursor-pointer"
+              >
+                <Globe className="h-3.5 w-3.5" />
+                <span>{lang === 'vi' ? 'Tiếng Việt (VI)' : 'English (EN)'}</span>
+              </button>
               <InstallAppButton mobile />
             </div>
           </nav>

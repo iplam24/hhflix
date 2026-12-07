@@ -1,9 +1,10 @@
-const CACHE_NAME = 'vxphim-pwa-v1';
+const CACHE_NAME = 'xphim-pwa-v2';
 const APP_SHELL = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
-  '/favicon.svg',
+  '/logo-xphim.png',
+  '/icons/favicon.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
 ];

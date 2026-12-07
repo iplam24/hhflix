@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, ExternalLink, Play, Plus, X } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useLanguage } from '../context/LanguageContext';
 import { useMovieModal } from '../context/ModalContext';
 import { fetchMovieDetail } from '../services/kkphim';
 import type { EpisodeServer, MovieDetail } from '../types/movie';
@@ -18,6 +19,7 @@ export function MovieDetailModal() {
   const navigate = useNavigate();
   const { isInMyList, toggleMyList } = useMyList();
   const { getProgress } = useWatchHistory();
+  const { t } = useLanguage();
 
   useEffect(() => {
     if (!activeMovie) {
@@ -39,7 +41,7 @@ export function MovieDetailModal() {
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Không thể tải thông tin phim');
+          setError(err instanceof Error ? err.message : t.modal.loadError);
         }
       })
       .finally(() => {
@@ -49,7 +51,7 @@ export function MovieDetailModal() {
     return () => {
       cancelled = true;
     };
-  }, [activeMovie]);
+  }, [activeMovie, t.modal.loadError]);
 
   useEffect(() => {
     if (!activeMovie) return;
@@ -90,10 +92,9 @@ export function MovieDetailModal() {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-4xl overflow-hidden rounded-2xl bg-[#0B1320] text-white shadow-[0_25px_80px_rgba(0,0,0,0.9),0_0_32px_rgba(6,182,212,0.12)] ring-1 ring-cyan-400/20 animate-modalIn"
+        className="relative w-full max-w-4xl overflow-hidden rounded-xl bg-[#11131A] text-white shadow-[0_25px_80px_rgba(0,0,0,0.9)] ring-1 ring-white/12 animate-modalIn"
       >
-        {/* Top 16:9 Preview Banner */}
-        <div className="relative aspect-video w-full bg-[#070B12]">
+        <div className="relative aspect-video w-full bg-[#090A0F]">
           {backdropUrl && (
             <img
               src={backdropUrl}
@@ -101,13 +102,13 @@ export function MovieDetailModal() {
               className="h-full w-full object-cover"
             />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0B1320] via-[#0B1320]/40 to-black/30" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#11131A] via-[#11131A]/40 to-black/30" />
 
           <button
             type="button"
             onClick={closeMovieModal}
-            aria-label="Đóng"
-            className="absolute top-3.5 right-3.5 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-cyan-400/25 bg-[#070B12]/80 text-white backdrop-blur-md hover:bg-white hover:text-black transition cursor-pointer"
+            aria-label={t.modal.close}
+            className="absolute top-3.5 right-3.5 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/65 text-white backdrop-blur-md hover:bg-white hover:text-black transition cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
@@ -116,34 +117,37 @@ export function MovieDetailModal() {
             <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white drop-shadow">
               {movie.name}
             </h2>
-            {movie.origin_name && (
-              <p className="mt-1 text-sm text-neutral-300">{movie.origin_name}</p>
-            )}
+            {movie.origin_name &&
+              movie.origin_name.trim().toLowerCase() !== movie.name.trim().toLowerCase() && (
+                <p className="mt-1 text-sm text-neutral-300">{movie.origin_name}</p>
+              )}
 
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 onClick={handlePlayPrimary}
-                className="btn-sheen inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-500 px-6 py-2.5 text-sm font-extrabold text-slate-950 shadow-[0_0_24px_rgba(6,182,212,0.3)] transition-transform hover:scale-[1.03] cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-lg bg-white px-5 py-2.5 text-sm font-bold text-black transition-colors hover:bg-neutral-200 cursor-pointer"
               >
                 <Play className="h-4 w-4 fill-current" />
-                <span>{progress ? `Xem tiếp (${progress.episodeName})` : 'Phát ngay'}</span>
+                <span>
+                  {progress ? `${t.modal.continuePrefix} (${progress.episodeName})` : t.modal.playNow}
+                </span>
               </button>
 
               <button
                 type="button"
                 onClick={() => toggleMyList(movie)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/50 bg-black/50 px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:border-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-black/50 px-4 py-2 text-xs sm:text-sm font-semibold text-white hover:border-white/45 cursor-pointer"
               >
                 {saved ? (
                   <>
                     <Check className="h-4 w-4 text-emerald-400" />
-                    <span>Đã lưu</span>
+                    <span>{t.modal.saved}</span>
                   </>
                 ) : (
                   <>
                     <Plus className="h-4 w-4" />
-                    <span>Danh sách</span>
+                    <span>{t.modal.myList}</span>
                   </>
                 )}
               </button>
@@ -151,16 +155,15 @@ export function MovieDetailModal() {
               <Link
                 to={`/movie/${movie.slug}`}
                 onClick={closeMovieModal}
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-medium text-neutral-200 hover:bg-white/20"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-medium text-neutral-200 hover:bg-white/15"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
-                <span>Mở trang riêng</span>
+                <span>{t.modal.openFullPage}</span>
               </Link>
             </div>
           </div>
         </div>
 
-        {/* Metadata & Episodes */}
         <div className="space-y-6 p-5 sm:p-8 pt-2">
           <div className="grid gap-6 md:grid-cols-3">
             <div className="md:col-span-2 space-y-3">
@@ -170,12 +173,12 @@ export function MovieDetailModal() {
                 )}
                 {movie.year && <span className="text-neutral-200">{movie.year}</span>}
                 {movie.quality && (
-                  <span className="rounded border border-white/30 px-1.5 py-0.5 text-[11px]">
+                  <span className="rounded border border-white/20 px-1.5 py-0.5 text-[11px]">
                     {movie.quality}
                   </span>
                 )}
                 {movie.episode_current && (
-                  <span className="rounded bg-cyan-500/20 px-2 py-0.5 text-xs text-cyan-300">
+                  <span className="rounded bg-white/10 px-2 py-0.5 text-xs text-neutral-200">
                     {movie.episode_current}
                   </span>
                 )}
@@ -184,12 +187,12 @@ export function MovieDetailModal() {
 
               {loading && !detail ? (
                 <div className="space-y-2 pt-1">
-                  <div className="h-4 w-full animate-pulse rounded bg-neutral-800" />
-                  <div className="h-4 w-5/6 animate-pulse rounded bg-neutral-800" />
+                  <div className="h-4 w-full rounded skeleton-shimmer" />
+                  <div className="h-4 w-5/6 rounded skeleton-shimmer" />
                 </div>
               ) : (
                 <p className="text-sm leading-relaxed text-neutral-300">
-                  {detail?.content || 'Chưa có mô tả cho bộ phim này.'}
+                  {detail?.content || t.modal.noDescription}
                 </p>
               )}
             </div>
@@ -197,7 +200,7 @@ export function MovieDetailModal() {
             <div className="space-y-2 text-xs sm:text-sm text-neutral-400">
               {detail?.category && detail.category.length > 0 && (
                 <div>
-                  <span className="text-neutral-500">Thể loại: </span>
+                  <span className="text-neutral-500">{t.modal.genres} </span>
                   <span className="text-neutral-200">
                     {detail.category.map((c) => c.name).join(', ')}
                   </span>
@@ -205,19 +208,19 @@ export function MovieDetailModal() {
               )}
               {detail?.time && (
                 <div>
-                  <span className="text-neutral-500">Thời lượng: </span>
+                  <span className="text-neutral-500">{t.modal.duration} </span>
                   <span className="text-neutral-200">{detail.time}</span>
                 </div>
               )}
               {detail?.episode_total && (
                 <div>
-                  <span className="text-neutral-500">Tổng số tập: </span>
+                  <span className="text-neutral-500">{t.modal.totalEpisodes} </span>
                   <span className="text-neutral-200">{detail.episode_total}</span>
                 </div>
               )}
               {detail?.actor && detail.actor.filter(Boolean).length > 0 && (
                 <div>
-                  <span className="text-neutral-500">Diễn viên: </span>
+                  <span className="text-neutral-500">{t.modal.cast} </span>
                   <span className="text-neutral-200">
                     {detail.actor.filter(Boolean).slice(0, 4).join(', ')}
                   </span>
@@ -225,7 +228,7 @@ export function MovieDetailModal() {
               )}
               {detail?.director && detail.director.filter(Boolean).length > 0 && (
                 <div>
-                  <span className="text-neutral-500">Đạo diễn: </span>
+                  <span className="text-neutral-500">{t.modal.director} </span>
                   <span className="text-neutral-200">
                     {detail.director.filter(Boolean).join(', ')}
                   </span>
@@ -235,7 +238,7 @@ export function MovieDetailModal() {
           </div>
 
           <div className="border-t border-white/10 pt-5">
-            <h3 className="mb-3 text-base font-bold text-white">Danh sách tập</h3>
+            <h3 className="mb-3 text-base font-bold text-white">{t.modal.episodesTitle}</h3>
             {error ? (
               <div className="rounded-md border border-red-500/30 bg-red-500/10 p-3 text-sm text-red-300">
                 {error}
@@ -243,7 +246,7 @@ export function MovieDetailModal() {
             ) : loading ? (
               <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
                 {Array.from({ length: 12 }).map((_, i) => (
-                  <div key={i} className="h-9 animate-pulse rounded bg-neutral-800" />
+                  <div key={i} className="h-9 rounded skeleton-shimmer" />
                 ))}
               </div>
             ) : (

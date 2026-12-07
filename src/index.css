@@ -2,7 +2,7 @@
 
 @layer base {
   html {
-    background-color: #070B12;
+    background-color: #090A0F;
     color: #ffffff;
     font-family: 'Be Vietnam Pro', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     overflow-y: scroll;
@@ -10,7 +10,7 @@
   }
 
   body {
-    background-color: #070B12;
+    background-color: #090A0F;
     color: #ffffff;
     overflow-x: hidden;
   }
@@ -34,135 +34,38 @@
   display: none;
 }
 
-/* Stable row containment without height jumping */
-.row-cv {
-  contain: layout style;
-}
-
-/* Subtle emerald + ocean-blue ambient background aura */
-.vx-ambient-mesh {
-  background-image:
-    radial-gradient(ellipse 65% 45% at 18% 8%, rgba(16, 185, 129, 0.12), transparent 60%),
-    radial-gradient(ellipse 60% 45% at 84% 12%, rgba(14, 165, 233, 0.13), transparent 60%);
-}
-
-/* VXPHIM Signature Top 10 Gradient Rank Numerals */
-.vx-rank {
+/* Architectural platinum-silver Top 10 numerals */
+.xp-rank {
   font-family: 'Bebas Neue', sans-serif;
   line-height: 0.78;
-  background: linear-gradient(155deg, #34d399 0%, #22d3ee 48%, #3b82f6 100%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.08) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 6px 18px rgba(6, 182, 212, 0.28));
   user-select: none;
-  transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1), filter 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: filter 0.25s ease;
 }
 
-.group:hover .vx-rank {
-  transform: translate3d(0, -4px, 0) scale3d(1.06, 1.06, 1);
-  filter: drop-shadow(0 8px 24px rgba(16, 185, 129, 0.45));
+.group:hover .xp-rank {
+  filter: brightness(1.35);
 }
 
-/* 100% GPU-composited card hover lift & pre-rendered emerald-cyan border glow (zero box-shadow repaint) */
-.vx-card {
-  position: relative;
-  transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.vx-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1.5px rgba(34, 211, 238, 0.7), 0 0 24px rgba(16, 185, 129, 0.22);
-  opacity: 0;
-  transition: opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1);
-  pointer-events: none;
-  z-index: 25;
-}
-
-.vx-card:hover {
-  transform: translate3d(0, -6px, 0) scale3d(1.032, 1.032, 1);
-}
-
-.vx-card:hover::after {
-  opacity: 1;
-}
-
-/* Smooth GPU-composited animations */
+/* Pure opacity fade-in (zero vertical jump / 0 CLS) */
 @keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 8px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .animate-fadeIn {
-  animation: fadeIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fadeIn 0.22s ease-out both;
 }
-
-@keyframes pageIn {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 10px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-.animate-pageIn {
-  animation: pageIn 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@keyframes rowIn {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 18px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-.animate-rowIn {
-  animation: rowIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-@keyframes heroItemIn {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 16px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-.animate-heroItem {
-  animation: heroItemIn 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.stagger-1 { animation-delay: 40ms; }
-.stagger-2 { animation-delay: 110ms; }
-.stagger-3 { animation-delay: 180ms; }
-.stagger-4 { animation-delay: 250ms; }
-.stagger-5 { animation-delay: 320ms; }
 
 @keyframes kenBurns {
   0% {
-    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+    transform: scale3d(1, 1, 1);
   }
   100% {
-    transform: scale3d(1.06, 1.06, 1) translate3d(-0.5%, -0.35%, 0);
+    transform: scale3d(1.05, 1.05, 1);
   }
 }
 
@@ -174,45 +77,45 @@
 @keyframes modalIn {
   from {
     opacity: 0;
-    transform: scale3d(0.95, 0.95, 1) translate3d(0, 12px, 0);
+    transform: scale3d(0.97, 0.97, 1);
   }
   to {
     opacity: 1;
-    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+    transform: scale3d(1, 1, 1);
   }
 }
 
 .animate-modalIn {
-  animation: modalIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: modalIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes pop {
   0% { transform: scale3d(1, 1, 1); }
-  45% { transform: scale3d(1.2, 1.2, 1); }
+  45% { transform: scale3d(1.18, 1.18, 1); }
   100% { transform: scale3d(1, 1, 1); }
 }
 
 .animate-pop {
-  animation: pop 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: pop 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes rippleHud {
   0% {
     opacity: 0;
-    transform: scale3d(0.76, 0.76, 1);
+    transform: scale3d(0.78, 0.78, 1);
   }
   25% {
     opacity: 1;
-    transform: scale3d(1.06, 1.06, 1);
+    transform: scale3d(1.05, 1.05, 1);
   }
   100% {
     opacity: 0;
-    transform: scale3d(1.28, 1.28, 1);
+    transform: scale3d(1.25, 1.25, 1);
   }
 }
 
 .animate-rippleHud {
-  animation: rippleHud 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: rippleHud 0.58s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes slideProgress {
@@ -225,7 +128,7 @@
   animation: slideProgress 9s linear forwards;
 }
 
-/* Shimmer Skeleton (Midnight Slate + Soft Cyan) */
+/* Matte Obsidian Skeleton Shimmer */
 @keyframes shimmerSweep {
   0% { transform: translate3d(-100%, 0, 0); }
   100% { transform: translate3d(100%, 0, 0); }
@@ -234,95 +137,42 @@
 .skeleton-shimmer {
   position: relative;
   overflow: hidden;
-  background-color: #0E1726;
+  background-color: #12151E;
 }
 
 .skeleton-shimmer::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.08), transparent);
-  animation: shimmerSweep 1.4s infinite;
-}
-
-/* Glossy diagonal sheen on primary buttons */
-.btn-sheen {
-  position: relative;
-  overflow: hidden;
-}
-
-.btn-sheen::after {
-  content: "";
-  position: absolute;
-  top: -50%;
-  left: -75%;
-  width: 50%;
-  height: 200%;
-  background: linear-gradient(120deg, transparent, rgba(255, 255, 255, 0.42), transparent);
-  transform: skewX(-20deg);
-  transition: left 0.55s cubic-bezier(0.16, 1, 0.3, 1);
-  pointer-events: none;
-}
-
-.btn-sheen:hover::after {
-  left: 135%;
-}
-
-/* Subtle glossy cyan-tinted card sweep on hover */
-.card-shine {
-  position: relative;
-  overflow: hidden;
-}
-
-.card-shine::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 15;
-  background: linear-gradient(
-    115deg,
-    transparent 35%,
-    rgba(34, 211, 238, 0.14) 50%,
-    transparent 65%
-  );
-  transform: translate3d(-115%, 0, 0);
-  transition: transform 0.62s cubic-bezier(0.16, 1, 0.3, 1);
-  pointer-events: none;
-}
-
-.card-shine:hover::before {
-  transform: translate3d(115%, 0, 0);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.045), transparent);
+  animation: shimmerSweep 1.5s infinite;
 }
 
 @keyframes previewIn {
   0% {
     opacity: 0;
-    transform: scale3d(0.86, 0.86, 1) translate3d(0, 10px, 0);
+    transform: scale3d(0.92, 0.92, 1);
   }
   100% {
     opacity: 1;
-    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+    transform: scale3d(1, 1, 1);
   }
 }
 
 @keyframes previewOut {
   0% {
     opacity: 1;
-    transform: scale3d(1, 1, 1) translate3d(0, 0, 0);
+    transform: scale3d(1, 1, 1);
   }
   100% {
     opacity: 0;
-    transform: scale3d(0.92, 0.92, 1) translate3d(0, 4px, 0);
+    transform: scale3d(0.95, 0.95, 1);
   }
 }
 
 @keyframes heroFade {
-  0% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
+  0% { opacity: 0; }
+  100% { opacity: 1; }
 }
 
 @keyframes pulseDot {
@@ -331,24 +181,24 @@
     transform: scale3d(1, 1, 1);
   }
   50% {
-    opacity: 0.42;
-    transform: scale3d(0.78, 0.78, 1);
+    opacity: 0.45;
+    transform: scale3d(0.8, 0.8, 1);
   }
 }
 
 .animate-previewIn {
-  animation: previewIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: previewIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   will-change: transform, opacity;
 }
 
 .animate-previewOut {
-  animation: previewOut 0.18s cubic-bezier(0.4, 0, 1, 1) forwards;
+  animation: previewOut 0.16s cubic-bezier(0.4, 0, 1, 1) forwards;
   will-change: transform, opacity;
   pointer-events: none;
 }
 
 .animate-heroFade {
-  animation: heroFade 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: heroFade 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-pulseDot {
@@ -357,9 +207,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .animate-kenburns,
-  .animate-heroItem,
-  .animate-rowIn,
-  .animate-pageIn,
+  .animate-fadeIn,
   .animate-slideProgress,
   .animate-previewIn,
   .animate-previewOut,

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 import { MovieCard } from '../components/MovieCard';
+import { useLanguage } from '../context/LanguageContext';
 import {
   fetchMovieList,
   MOVIE_CATEGORIES,
@@ -26,6 +27,7 @@ export function BrowsePage() {
   const [pagination, setPagination] = useState<PaginationInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const { t } = useLanguage();
 
   useEffect(() => {
     let cancelled = false;
@@ -93,9 +95,9 @@ export function BrowsePage() {
     if (listLabel) parts.push(listLabel);
     if (catLabel) parts.push(catLabel);
     if (countryLabel) parts.push(countryLabel);
-    if (year) parts.push(`Năm ${year}`);
-    return parts.length > 0 ? parts.join(' • ') : 'Kho Phim Tổng Hợp';
-  }, [list, category, country, year]);
+    if (year) parts.push(`${t.browse.yearPrefix} ${year}`);
+    return parts.length > 0 ? parts.join(' • ') : t.browse.defaultTitle;
+  }, [list, category, country, year, t.browse.yearPrefix, t.browse.defaultTitle]);
 
   const hasFilters = Boolean(
     list || category || country || lang || year || sort !== 'modified.time:desc'
@@ -106,19 +108,16 @@ export function BrowsePage() {
     <main className="mx-auto min-h-screen max-w-[1600px] px-4 pt-24 pb-12 sm:px-8 lg:px-12">
       <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-xs font-bold uppercase tracking-widest text-cyan-400">
-            VXPHIM Full Catalog
-          </p>
-          <h1 className="mt-1 text-2xl sm:text-3xl font-extrabold text-white">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
             {headingTitle}
           </h1>
           {pagination && !loading && (
             <p className="mt-1 text-xs sm:text-sm text-neutral-400">
-              Tìm thấy{' '}
+              {t.browse.foundPrefix}{' '}
               <strong className="text-neutral-200">
                 {pagination.totalItems.toLocaleString('vi-VN')}
               </strong>{' '}
-              bộ phim
+              {t.browse.moviesSuffix}
             </p>
           )}
         </div>
@@ -128,13 +127,13 @@ export function BrowsePage() {
           <select
             value={list}
             onChange={(e) => updateParam('list', e.target.value)}
-            aria-label="Lọc theo loại phim"
-            className="rounded-md border border-cyan-400/20 bg-[#0D1420] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-cyan-400 cursor-pointer"
+            aria-label={t.browse.filterFormat}
+            className="rounded-lg border border-white/15 bg-[#11131A] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-white/40 cursor-pointer"
           >
-            <option value="">Tất cả định dạng</option>
-            {MOVIE_LIST_TYPES.map((t) => (
-              <option key={t.slug} value={t.slug}>
-                {t.label}
+            <option value="">{t.browse.allFormats}</option>
+            {MOVIE_LIST_TYPES.map((item) => (
+              <option key={item.slug} value={item.slug}>
+                {item.label}
               </option>
             ))}
           </select>
@@ -142,10 +141,10 @@ export function BrowsePage() {
           <select
             value={category}
             onChange={(e) => updateParam('category', e.target.value)}
-            aria-label="Lọc theo thể loại"
-            className="rounded-md border border-cyan-400/20 bg-[#0D1420] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-cyan-400 cursor-pointer"
+            aria-label={t.browse.filterCat}
+            className="rounded-lg border border-white/15 bg-[#11131A] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-white/40 cursor-pointer"
           >
-            <option value="">Tất cả thể loại</option>
+            <option value="">{t.browse.allCategories}</option>
             {MOVIE_CATEGORIES.map((cat) => (
               <option key={cat.slug} value={cat.slug}>
                 {cat.label}
@@ -156,10 +155,10 @@ export function BrowsePage() {
           <select
             value={country}
             onChange={(e) => updateParam('country', e.target.value)}
-            aria-label="Lọc theo quốc gia"
-            className="rounded-md border border-cyan-400/20 bg-[#0D1420] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-cyan-400 cursor-pointer"
+            aria-label={t.browse.filterCountry}
+            className="rounded-lg border border-white/15 bg-[#11131A] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-white/40 cursor-pointer"
           >
-            <option value="">Tất cả quốc gia</option>
+            <option value="">{t.browse.allCountries}</option>
             {MOVIE_COUNTRIES.map((c) => (
               <option key={c.slug} value={c.slug}>
                 {c.label}
@@ -170,25 +169,25 @@ export function BrowsePage() {
           <select
             value={lang}
             onChange={(e) => updateParam('lang', e.target.value)}
-            aria-label="Lọc theo ngôn ngữ"
-            className="rounded-md border border-cyan-400/20 bg-[#0D1420] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-cyan-400 cursor-pointer"
+            aria-label={t.browse.filterLang}
+            className="rounded-lg border border-white/15 bg-[#11131A] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-white/40 cursor-pointer"
           >
-            <option value="">Tất cả bản dịch</option>
-            <option value="vietsub">Vietsub</option>
-            <option value="thuyet-minh">Thuyết Minh</option>
-            <option value="long-tieng">Lồng Tiếng</option>
+            <option value="">{t.browse.allLangs}</option>
+            <option value="vietsub">{t.browse.vietsub}</option>
+            <option value="thuyet-minh">{t.browse.thuyetMinh}</option>
+            <option value="long-tieng">{t.browse.longTieng}</option>
           </select>
 
           <select
             value={year}
             onChange={(e) => updateParam('year', e.target.value)}
-            aria-label="Lọc theo năm"
-            className="rounded-md border border-cyan-400/20 bg-[#0D1420] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-cyan-400 cursor-pointer"
+            aria-label={t.browse.filterYear}
+            className="rounded-lg border border-white/15 bg-[#11131A] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-white/40 cursor-pointer"
           >
-            <option value="">Tất cả năm</option>
+            <option value="">{t.browse.allYears}</option>
             {YEAR_OPTIONS.map((y) => (
               <option key={y} value={y}>
-                Năm {y}
+                {t.browse.yearPrefix} {y}
               </option>
             ))}
           </select>
@@ -196,22 +195,22 @@ export function BrowsePage() {
           <select
             value={sort}
             onChange={(e) => updateParam('sort', e.target.value)}
-            aria-label="Sắp xếp"
-            className="rounded-md border border-cyan-400/20 bg-[#0D1420] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-cyan-400 cursor-pointer"
+            aria-label={t.browse.filterSort}
+            className="rounded-lg border border-white/15 bg-[#11131A] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-white/40 cursor-pointer"
           >
-            <option value="modified.time:desc">Mới cập nhật</option>
-            <option value="year:desc">Năm phát hành mới nhất</option>
-            <option value="year:asc">Năm phát hành cũ nhất</option>
+            <option value="modified.time:desc">{t.browse.sortUpdated}</option>
+            <option value="year:desc">{t.browse.sortYearDesc}</option>
+            <option value="year:asc">{t.browse.sortYearAsc}</option>
           </select>
 
           {hasFilters && (
             <button
               type="button"
               onClick={resetFilters}
-              className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-white/10 px-3 py-2 text-xs sm:text-sm font-medium text-neutral-200 hover:bg-white/20 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-xs sm:text-sm font-medium text-neutral-200 hover:bg-white/20 cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              <span>Đặt lại</span>
+              <span>{t.browse.reset}</span>
             </button>
           )}
         </div>
@@ -222,23 +221,23 @@ export function BrowsePage() {
         <button
           type="button"
           onClick={() => updateParam('category', '')}
-          className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+          className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
             !category
-              ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold'
-              : 'bg-white/10 text-neutral-300 hover:bg-white/20 hover:text-white'
+              ? 'bg-white text-black font-bold'
+              : 'bg-white/[0.06] text-neutral-300 hover:bg-white/15 hover:text-white'
           }`}
         >
-          Tất cả
+          {t.browse.all}
         </button>
         {MOVIE_CATEGORIES.slice(0, 12).map((cat) => (
           <button
             key={cat.slug}
             type="button"
             onClick={() => updateParam('category', cat.slug)}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+            className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
               category === cat.slug
-                ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold'
-                : 'bg-white/10 text-neutral-300 hover:bg-white/20 hover:text-white'
+                ? 'bg-white text-black font-bold'
+                : 'bg-white/[0.06] text-neutral-300 hover:bg-white/15 hover:text-white'
             }`}
           >
             {cat.shortLabel || cat.label}
@@ -253,20 +252,20 @@ export function BrowsePage() {
       ) : loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
           {Array.from({ length: 12 }).map((_, i) => (
-            <div key={i} className="aspect-video animate-pulse rounded-md bg-neutral-800/80" />
+            <div key={i} className="aspect-video rounded-lg skeleton-shimmer" />
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="rounded-xl border border-cyan-400/15 bg-[#0D1420] py-16 text-center">
+        <div className="rounded-xl border border-white/10 bg-[#11131A] py-16 text-center">
           <p className="text-base font-semibold text-neutral-200">
-            Không có bộ phim nào khớp bộ lọc này.
+            {t.browse.emptyFilter}
           </p>
           <button
             type="button"
             onClick={resetFilters}
-            className="mt-4 rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 px-5 py-2 text-sm font-extrabold text-slate-950 cursor-pointer"
+            className="mt-4 rounded-lg bg-white px-5 py-2 text-sm font-bold text-black hover:bg-neutral-200 cursor-pointer"
           >
-            Xem tất cả phim
+            {t.browse.viewAllMovies}
           </button>
         </div>
       ) : (
@@ -285,23 +284,23 @@ export function BrowsePage() {
                 type="button"
                 disabled={page <= 1}
                 onClick={() => updateParam('page', String(page - 1))}
-                className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-[#1b1b1b] px-3.5 py-2 text-sm font-medium text-white disabled:opacity-40 hover:bg-white/15 cursor-pointer disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#11131A] px-3.5 py-2 text-sm font-medium text-white disabled:opacity-40 hover:bg-white/10 cursor-pointer disabled:cursor-not-allowed"
               >
                 <ChevronLeft className="h-4 w-4" />
-                <span>Trang trước</span>
+                <span>{t.browse.prevPage}</span>
               </button>
 
               <span className="px-3 text-sm font-semibold text-neutral-300">
-                Trang {page} / {totalPages}
+                {t.browse.pageWord} {page} / {totalPages}
               </span>
 
               <button
                 type="button"
                 disabled={page >= totalPages}
                 onClick={() => updateParam('page', String(page + 1))}
-                className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-[#1b1b1b] px-3.5 py-2 text-sm font-medium text-white disabled:opacity-40 hover:bg-white/15 cursor-pointer disabled:cursor-not-allowed"
+                className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#11131A] px-3.5 py-2 text-sm font-medium text-white disabled:opacity-40 hover:bg-white/10 cursor-pointer disabled:cursor-not-allowed"
               >
-                <span>Trang sau</span>
+                <span>{t.browse.nextPage}</span>
                 <ChevronRight className="h-4 w-4" />
               </button>
             </div>

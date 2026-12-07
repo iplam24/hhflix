@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Clock, Play, Search, Sparkles, TrendingUp, X } from 'lucide-react';
+import { Clock, Play, Search, TrendingUp, X } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 import { useMovieModal } from '../context/ModalContext';
 import { fetchMovieList, searchMovies } from '../services/kkphim';
 import type { MovieItem } from '../types/movie';
@@ -22,7 +23,7 @@ function HighlightMatch({ text, query }: { text: string; query: string }) {
   return (
     <>
       {text.slice(0, idx)}
-      <mark className="rounded bg-emerald-400/25 px-0.5 font-bold text-cyan-200">
+      <mark className="rounded bg-white/20 px-0.5 font-semibold text-white">
         {text.slice(idx, idx + trimmed.length)}
       </mark>
       {text.slice(idx + trimmed.length)}
@@ -47,21 +48,19 @@ export function NavbarSearch() {
   const navigate = useNavigate();
   const location = useLocation();
   const { openMovieModal } = useMovieModal();
+  const { t } = useLanguage();
 
-  // Close dropdown on route change
   useEffect(() => {
     setDropdownOpen(false);
     setActiveIdx(-1);
   }, [location.pathname, location.search]);
 
-  // Focus input when opened
   useEffect(() => {
     if (searchOpen) {
       inputRef.current?.focus();
     }
   }, [searchOpen]);
 
-  // Outside click closes dropdown & collapses empty search input
   useEffect(() => {
     const onMouseDown = (e: MouseEvent) => {
       if (!containerRef.current?.contains(e.target as Node)) {
@@ -76,7 +75,6 @@ export function NavbarSearch() {
     return () => document.removeEventListener('mousedown', onMouseDown);
   }, [query]);
 
-  // Fetch trending movies once when search dropdown first opens
   useEffect(() => {
     if (!dropdownOpen || trendingLoadedRef.current) return;
     trendingLoadedRef.current = true;
@@ -95,7 +93,6 @@ export function NavbarSearch() {
     };
   }, [dropdownOpen]);
 
-  // Debounced live search suggestions
   useEffect(() => {
     const trimmed = query.trim();
     setActiveIdx(-1);
@@ -212,9 +209,9 @@ export function NavbarSearch() {
     <div ref={containerRef} className="relative">
       <form
         onSubmit={handleFormSubmit}
-        className={`flex items-center overflow-hidden rounded-full transition-all duration-300 ${
+        className={`flex items-center overflow-hidden rounded-lg transition-all duration-200 ${
           searchOpen
-            ? 'w-56 sm:w-80 border border-cyan-400/45 bg-[#0B1320]/95 px-3 py-1.5 shadow-[0_0_20px_rgba(6,182,212,0.18)]'
+            ? 'w-56 sm:w-80 border border-white/25 bg-[#12151E]/95 px-2.5 py-1.5 shadow-xl'
             : 'w-9 border border-transparent bg-transparent'
         }`}
       >
@@ -231,8 +228,8 @@ export function NavbarSearch() {
               inputRef.current?.focus();
             }
           }}
-          aria-label="Tìm kiếm phim"
-          className="flex h-7 w-7 shrink-0 items-center justify-center text-white hover:text-neutral-300 cursor-pointer"
+          aria-label={t.search.ariaOpen}
+          className="flex h-7 w-7 shrink-0 items-center justify-center text-neutral-200 hover:text-white cursor-pointer"
         >
           <Search className="h-5 w-5" />
         </button>
@@ -247,9 +244,9 @@ export function NavbarSearch() {
           }}
           onKeyDown={handleInputKeyDown}
           onChange={(e) => handleQueryChange(e.target.value)}
-          placeholder="Tìm phim, thể loại, hoạt hình..."
-          aria-label="Ô nhập từ khóa tìm kiếm"
-          className={`ml-1.5 w-full bg-transparent text-sm text-white placeholder-neutral-400 outline-none ${
+          placeholder={t.search.inputPlaceholder}
+          aria-label={t.search.inputAria}
+          className={`ml-1.5 w-full bg-transparent text-sm text-white placeholder-neutral-500 outline-none ${
             searchOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
           }`}
         />
@@ -262,7 +259,7 @@ export function NavbarSearch() {
               setDropdownOpen(true);
               inputRef.current?.focus();
             }}
-            aria-label="Xóa từ khóa"
+            aria-label={t.search.clear}
             className="ml-1 text-neutral-400 hover:text-white cursor-pointer"
           >
             <X className="h-4 w-4" />
@@ -270,35 +267,34 @@ export function NavbarSearch() {
         )}
       </form>
 
-      {/* Live Search Suggestions Dropdown */}
       {searchOpen && dropdownOpen && (
         <div
           role="listbox"
-          aria-label="Gợi ý tìm kiếm phim"
-          className="absolute right-0 top-full mt-2 w-[min(92vw,420px)] overflow-hidden rounded-2xl border border-cyan-400/20 bg-[#0B1320]/98 shadow-[0_24px_60px_rgba(0,0,0,0.92),0_0_28px_rgba(6,182,212,0.12)] backdrop-blur-xl z-50 animate-fadeIn"
+          aria-label={t.search.listboxAria}
+          className="absolute right-0 top-full mt-2 w-[min(92vw,420px)] overflow-hidden rounded-xl border border-white/12 bg-[#12151E]/98 shadow-[0_24px_60px_rgba(0,0,0,0.9)] backdrop-blur-xl z-50 animate-fadeIn"
         >
           {!trimmedQuery ? (
             <div className="max-h-[75vh] overflow-y-auto p-3.5 space-y-4">
               {recent.length > 0 && (
                 <div>
-                  <div className="mb-2 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-neutral-400">
+                  <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
                     <span className="inline-flex items-center gap-1.5">
                       <Clock className="h-3.5 w-3.5 text-neutral-400" />
-                      Tìm kiếm gần đây
+                      {t.search.recentTitle}
                     </span>
                     <button
                       type="button"
                       onClick={() => setRecent(clearRecentSearches())}
-                      className="text-[11px] font-semibold normal-case text-neutral-400 hover:text-white cursor-pointer"
+                      className="text-[11px] font-medium normal-case text-neutral-400 hover:text-white cursor-pointer"
                     >
-                      Xóa tất cả
+                      {t.search.clearAll}
                     </button>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {recent.map((term) => (
                       <div
                         key={term}
-                        className="inline-flex items-center rounded-full border border-white/15 bg-white/5 text-xs text-neutral-200 hover:border-white/30 hover:bg-white/10"
+                        className="inline-flex items-center rounded-md border border-white/10 bg-white/[0.04] text-xs text-neutral-200 hover:border-white/25 hover:bg-white/[0.08]"
                       >
                         <button
                           type="button"
@@ -310,7 +306,7 @@ export function NavbarSearch() {
                         <button
                           type="button"
                           onClick={() => setRecent(removeRecentSearch(term))}
-                          aria-label={`Xóa "${term}" khỏi lịch sử`}
+                          aria-label={`${t.search.removePrefix} "${term}" ${t.search.fromHistorySuffix}`}
                           className="pr-2 py-1 text-neutral-400 hover:text-white cursor-pointer"
                         >
                           <X className="h-3 w-3" />
@@ -322,9 +318,8 @@ export function NavbarSearch() {
               )}
 
               <div>
-                <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-neutral-400">
-                  <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
-                  <span>Gợi ý nổi bật</span>
+                <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+                  {t.search.trendingTitle}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {TRENDING_KEYWORDS.slice(0, 8).map((kw) => (
@@ -332,7 +327,7 @@ export function NavbarSearch() {
                       key={kw}
                       type="button"
                       onClick={() => commitKeywordSearch(kw)}
-                      className="rounded-full border border-cyan-400/20 bg-white/5 px-2.5 py-1 text-xs font-medium text-neutral-200 transition-colors hover:border-emerald-400/60 hover:bg-emerald-500/15 hover:text-white cursor-pointer"
+                      className="rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-neutral-200 transition-colors hover:border-white/25 hover:bg-white/10 hover:text-white cursor-pointer"
                     >
                       {kw}
                     </button>
@@ -342,9 +337,9 @@ export function NavbarSearch() {
 
               {trendingMovies.length > 0 && (
                 <div>
-                  <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-neutral-400">
-                    <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
-                    <span>Đang thịnh hành</span>
+                  <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+                    <TrendingUp className="h-3.5 w-3.5 text-neutral-400" />
+                    <span>{t.search.popularNow}</span>
                   </div>
                   <div className="space-y-1">
                     {trendingMovies.map((movie, idx) => {
@@ -357,10 +352,10 @@ export function NavbarSearch() {
                           aria-selected={highlighted}
                           onClick={() => handleOpenMovie(movie)}
                           className={`group flex items-center gap-3 rounded-lg p-1.5 transition-colors cursor-pointer ${
-                            highlighted ? 'bg-white/15' : 'hover:bg-white/10'
+                            highlighted ? 'bg-white/10' : 'hover:bg-white/[0.06]'
                           }`}
                         >
-                          <div className="h-12 w-9 shrink-0 overflow-hidden rounded bg-neutral-800">
+                          <div className="h-12 w-9 shrink-0 overflow-hidden rounded bg-[#181B24]">
                             {thumb && (
                               <img
                                 src={thumb}
@@ -383,9 +378,9 @@ export function NavbarSearch() {
                           <button
                             type="button"
                             onClick={(e) => handleQuickPlay(e, movie)}
-                            aria-label={`Phát ${movie.name}`}
-                            title="Xem ngay"
-                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-white opacity-80 transition group-hover:bg-gradient-to-r group-hover:from-emerald-400 group-hover:to-cyan-400 group-hover:text-slate-950 group-hover:opacity-100 cursor-pointer"
+                            aria-label={`${t.search.playPrefix} ${movie.name}`}
+                            title={t.search.watchNow}
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-white opacity-80 transition group-hover:bg-white group-hover:text-black group-hover:opacity-100 cursor-pointer"
                           >
                             <Play className="h-3.5 w-3.5 fill-current translate-x-[0.5px]" />
                           </button>
@@ -413,7 +408,7 @@ export function NavbarSearch() {
                   </div>
                 ) : suggestions.length === 0 ? (
                   <div className="py-8 text-center text-xs text-neutral-400">
-                    Không tìm thấy gợi ý nhanh cho{' '}
+                    {t.search.emptyQuickSuggestions}{' '}
                     <span className="font-semibold text-white">"{trimmedQuery}"</span>.
                   </div>
                 ) : (
@@ -428,10 +423,10 @@ export function NavbarSearch() {
                           aria-selected={highlighted}
                           onClick={() => handleOpenMovie(movie)}
                           className={`group flex items-center gap-3 rounded-lg p-1.5 transition-colors cursor-pointer ${
-                            highlighted ? 'bg-white/15' : 'hover:bg-white/10'
+                            highlighted ? 'bg-white/10' : 'hover:bg-white/[0.06]'
                           }`}
                         >
-                          <div className="h-14 w-10 shrink-0 overflow-hidden rounded bg-neutral-800">
+                          <div className="h-14 w-10 shrink-0 overflow-hidden rounded bg-[#181B24]">
                             {thumb && (
                               <img
                                 src={thumb}
@@ -445,11 +440,13 @@ export function NavbarSearch() {
                             <p className="truncate text-sm font-semibold text-white">
                               <HighlightMatch text={movie.name} query={trimmedQuery} />
                             </p>
-                            {movie.origin_name && (
-                              <p className="truncate text-xs text-neutral-400">
-                                <HighlightMatch text={movie.origin_name} query={trimmedQuery} />
-                              </p>
-                            )}
+                            {movie.origin_name &&
+                              movie.origin_name.trim().toLowerCase() !==
+                                movie.name.trim().toLowerCase() && (
+                                <p className="truncate text-xs text-neutral-400">
+                                  <HighlightMatch text={movie.origin_name} query={trimmedQuery} />
+                                </p>
+                              )}
                             <p className="mt-0.5 truncate text-[11px] font-medium text-neutral-400">
                               {[movie.year, movie.quality, movie.episode_current]
                                 .filter(Boolean)
@@ -459,9 +456,9 @@ export function NavbarSearch() {
                           <button
                             type="button"
                             onClick={(e) => handleQuickPlay(e, movie)}
-                            aria-label={`Phát ${movie.name}`}
-                            title="Xem ngay"
-                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-white opacity-80 transition group-hover:bg-gradient-to-r group-hover:from-emerald-400 group-hover:to-cyan-400 group-hover:text-slate-950 group-hover:opacity-100 cursor-pointer"
+                            aria-label={`${t.search.playPrefix} ${movie.name}`}
+                            title={t.search.watchNow}
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-white opacity-80 transition group-hover:bg-white group-hover:text-black group-hover:opacity-100 cursor-pointer"
                           >
                             <Play className="h-3.5 w-3.5 fill-current translate-x-[0.5px]" />
                           </button>
@@ -475,11 +472,11 @@ export function NavbarSearch() {
               <button
                 type="button"
                 onClick={() => commitKeywordSearch(trimmedQuery)}
-                className="flex items-center justify-center gap-2 border-t border-cyan-400/15 bg-white/[0.03] px-4 py-2.5 text-xs font-semibold text-neutral-200 transition-colors hover:bg-gradient-to-r hover:from-emerald-500 hover:to-cyan-500 hover:text-slate-950 cursor-pointer"
+                className="flex items-center justify-center gap-2 border-t border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs font-semibold text-neutral-200 transition-colors hover:bg-white hover:text-black cursor-pointer"
               >
                 <Search className="h-3.5 w-3.5" />
                 <span className="truncate">
-                  Xem tất cả kết quả cho "{trimmedQuery}"
+                  {t.search.viewAllResults} "{trimmedQuery}"
                 </span>
               </button>
             </div>

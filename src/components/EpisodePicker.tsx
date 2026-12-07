@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowUpDown, Search } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 import type { EpisodeItem, EpisodeServer } from '../types/movie';
 
 interface EpisodePickerProps {
@@ -24,6 +25,7 @@ export function EpisodePicker({
   const [chunkIndex, setChunkIndex] = useState(0);
   const [filterText, setFilterText] = useState('');
   const [descending, setDescending] = useState(false);
+  const { t } = useLanguage();
 
   useEffect(() => {
     setSelectedServer(safeServerIndex);
@@ -46,7 +48,6 @@ export function EpisodePicker({
     return list;
   }, [episodes.length]);
 
-  // Auto-select chunk containing the active episode
   useEffect(() => {
     if (!activeEpisodeSlug || episodes.length === 0) {
       setChunkIndex(0);
@@ -77,8 +78,8 @@ export function EpisodePicker({
 
   if (servers.length === 0) {
     return (
-      <div className="rounded-lg border border-white/10 bg-white/5 p-4 text-sm text-neutral-400">
-        Phim hiện chưa có danh sách tập phát sóng.
+      <div className="rounded-lg border border-white/10 bg-[#11131A] p-4 text-sm text-neutral-400">
+        {t.episodes.none}
       </div>
     );
   }
@@ -86,7 +87,6 @@ export function EpisodePicker({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {/* Server tabs */}
         <div className="flex flex-wrap items-center gap-2">
           {servers.map((srv, idx) => {
             const active = idx === selectedServer;
@@ -98,10 +98,10 @@ export function EpisodePicker({
                   setSelectedServer(idx);
                   onServerChange?.(idx);
                 }}
-                className={`rounded-full px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+                className={`rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
                   active
-                    ? 'bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-bold shadow-md shadow-cyan-500/20'
-                    : 'bg-white/10 text-neutral-300 hover:bg-white/20 hover:text-white'
+                    ? 'bg-white text-black font-bold'
+                    : 'bg-white/[0.06] text-neutral-300 hover:bg-white/15 hover:text-white'
                 }`}
               >
                 {srv.server_name} ({srv.server_data.length})
@@ -110,7 +110,6 @@ export function EpisodePicker({
           })}
         </div>
 
-        {/* Search + Sort */}
         <div className="flex items-center gap-2">
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
@@ -118,24 +117,23 @@ export function EpisodePicker({
               type="text"
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}
-              placeholder="Tìm tập..."
-              className="w-32 sm:w-40 rounded-md border border-cyan-400/20 bg-[#070B12]/70 py-1.5 pl-8 pr-2.5 text-xs text-white placeholder-neutral-500 outline-none focus:border-cyan-400"
+              placeholder={t.episodes.findPlaceholder}
+              className="w-32 sm:w-40 rounded-lg border border-white/15 bg-[#090A0F]/80 py-1.5 pl-8 pr-2.5 text-xs text-white placeholder-neutral-500 outline-none focus:border-white/40"
             />
           </div>
 
           <button
             type="button"
             onClick={() => setDescending((v) => !v)}
-            title="Đảo thứ tự tập"
-            className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-medium text-neutral-300 hover:bg-white/15 hover:text-white cursor-pointer"
+            title={t.episodes.reverseOrder}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-neutral-300 hover:bg-white/10 hover:text-white cursor-pointer"
           >
             <ArrowUpDown className="h-3.5 w-3.5" />
-            <span>{descending ? 'Mới nhất' : 'Từ tập 1'}</span>
+            <span>{descending ? t.episodes.newest : t.episodes.fromEp1}</span>
           </button>
         </div>
       </div>
 
-      {/* 50-episode chunk tabs for long Donghua series (200-400+ eps) */}
       {!filterText.trim() && chunks.length > 1 && (
         <div className="flex flex-wrap gap-1.5">
           {chunks.map((chunk, idx) => {
@@ -145,10 +143,10 @@ export function EpisodePicker({
                 key={chunk.label}
                 type="button"
                 onClick={() => setChunkIndex(idx)}
-                className={`rounded px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                   active
                     ? 'bg-white text-black'
-                    : 'bg-white/10 text-neutral-300 hover:bg-white/20 hover:text-white'
+                    : 'bg-white/[0.06] text-neutral-300 hover:bg-white/15 hover:text-white'
                 }`}
               >
                 {chunk.label}
@@ -158,11 +156,10 @@ export function EpisodePicker({
         </div>
       )}
 
-      {/* Episode buttons grid */}
       <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 gap-2 max-h-[320px] overflow-y-auto pr-1">
         {displayedEpisodes.length === 0 ? (
           <p className="col-span-full py-4 text-center text-xs text-neutral-400">
-            Không tìm thấy tập phù hợp với "{filterText}".
+            {t.episodes.noMatchPrefix} "{filterText}".
           </p>
         ) : (
           displayedEpisodes.map((ep) => {
@@ -172,10 +169,10 @@ export function EpisodePicker({
                 key={`${selectedServer}-${ep.slug}`}
                 type="button"
                 onClick={() => onSelectEpisode(ep, selectedServer)}
-                className={`truncate rounded-lg px-2.5 py-2 text-xs sm:text-sm font-medium transition-all cursor-pointer ${
+                className={`truncate rounded-lg px-2.5 py-2 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
                   active
-                    ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold ring-2 ring-cyan-400/50'
-                    : 'bg-[#0E1726] text-neutral-200 hover:bg-[#162338] hover:text-white'
+                    ? 'bg-white text-black font-bold'
+                    : 'bg-[#181B24] text-neutral-200 hover:bg-[#232836] hover:text-white'
                 }`}
                 title={ep.filename || ep.name}
               >

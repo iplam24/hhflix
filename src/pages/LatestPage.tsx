@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CalendarDays, ChevronLeft, ChevronRight, Clock, Sparkles } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Clock } from 'lucide-react';
 import { MovieCard } from '../components/MovieCard';
+import { useLanguage } from '../context/LanguageContext';
 import { fetchMovieList } from '../services/kkphim';
 import type { MovieItem, PaginationInfo } from '../types/movie';
 
@@ -42,6 +43,7 @@ export function LatestPage() {
   const [pagination, setPagination] = useState<PaginationInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const { t } = useLanguage();
 
   useEffect(() => {
     let cancelled = false;
@@ -101,11 +103,11 @@ export function LatestPage() {
     }
 
     return [
-      { key: 'today', title: 'Cập nhật hôm nay', movies: todayList },
-      { key: 'week', title: 'Trong 7 ngày qua', movies: weekList },
-      { key: 'older', title: 'Trước đó', movies: olderList },
+      { key: 'today', title: t.latest.today, movies: todayList },
+      { key: 'week', title: t.latest.past7Days, movies: weekList },
+      { key: 'older', title: t.latest.earlier, movies: olderList },
     ].filter((g) => g.movies.length > 0);
-  }, [items]);
+  }, [items, t.latest.today, t.latest.past7Days, t.latest.earlier]);
 
   const totalPages = pagination?.totalPages ?? 1;
 
@@ -114,7 +116,7 @@ export function LatestPage() {
       <MovieCard movie={movie} />
       <div className="flex items-center justify-between px-1 text-[11px] text-neutral-400">
         <span className="inline-flex items-center gap-1">
-          <Clock className="h-3 w-3 text-cyan-400" />
+          <Clock className="h-3 w-3 text-neutral-400" />
           <span>{formatViDate(movie.modified?.time)}</span>
         </span>
         {movie.episode_current && (
@@ -128,36 +130,32 @@ export function LatestPage() {
     <main className="mx-auto min-h-screen max-w-[1600px] px-4 pt-24 pb-12 sm:px-8 lg:px-12">
       <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
-          <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-cyan-400">
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>Cập nhật liên tục hằng ngày</span>
-          </p>
-          <h1 className="mt-1 text-2xl sm:text-3xl font-extrabold text-white">
-            Phim Mới Cập Nhật
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
+            {t.latest.title}
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-neutral-400">
-            Toàn bộ Phim Bộ, Phim Lẻ, Hoạt Hình và TV Shows mới nhất không quảng cáo.
+            {t.latest.subtitle}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {(
             [
-              { id: 'all', label: 'Tất cả mới nhất' },
-              { id: 'phim-bo', label: 'Phim Bộ mới' },
-              { id: 'phim-le', label: 'Phim Lẻ mới' },
-              { id: 'hoat-hinh', label: 'Hoạt Hình mới' },
-              { id: 'phim-thuyet-minh', label: 'Thuyết Minh mới' },
+              { id: 'all', label: t.latest.allLatest },
+              { id: 'phim-bo', label: t.latest.latestSeries },
+              { id: 'phim-le', label: t.latest.latestMovies },
+              { id: 'hoat-hinh', label: t.latest.latestAnime },
+              { id: 'phim-thuyet-minh', label: t.latest.latestDubbed },
             ] as const
           ).map((pill) => (
             <button
               key={pill.id}
               type="button"
               onClick={() => setFilter(pill.id)}
-              className={`rounded-full px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition cursor-pointer ${
+              className={`rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition cursor-pointer ${
                 filter === pill.id
-                  ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold shadow'
-                  : 'bg-white/10 text-neutral-300 hover:bg-white/20 hover:text-white'
+                  ? 'bg-white text-black font-bold shadow'
+                  : 'bg-white/[0.06] text-neutral-300 hover:bg-white/15 hover:text-white'
               }`}
             >
               {pill.label}
@@ -173,21 +171,19 @@ export function LatestPage() {
       ) : loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
           {Array.from({ length: 12 }).map((_, i) => (
-            <div key={i} className="aspect-video animate-pulse rounded-md bg-neutral-800/80" />
+            <div key={i} className="aspect-video rounded-lg skeleton-shimmer" />
           ))}
         </div>
       ) : grouped.length === 0 ? (
-        <div className="rounded-xl border border-cyan-400/15 bg-[#0D1420] py-16 text-center">
-          <p className="text-base font-semibold text-neutral-200">
-            Không có dữ liệu cho mục này.
-          </p>
+        <div className="rounded-xl border border-white/10 bg-[#11131A] py-16 text-center">
+          <p className="text-base font-semibold text-neutral-200">{t.latest.noData}</p>
         </div>
       ) : (
         <div className="space-y-8">
           {grouped.map((section) => (
             <section key={section.key}>
               <h2 className="mb-3 flex items-center gap-2 text-lg font-bold text-white">
-                <CalendarDays className="h-4 w-4 text-cyan-400" />
+                <CalendarDays className="h-4 w-4 text-neutral-300" />
                 <span>{section.title}</span>
                 <span className="text-xs font-medium text-neutral-400">
                   ({section.movies.length})
@@ -207,23 +203,23 @@ export function LatestPage() {
             type="button"
             disabled={page <= 1}
             onClick={() => setPage(page - 1)}
-            className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-[#1b1b1b] px-3.5 py-2 text-sm font-medium text-white disabled:opacity-40 hover:bg-white/15 cursor-pointer disabled:cursor-not-allowed"
+            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#11131A] px-3.5 py-2 text-sm font-medium text-white disabled:opacity-40 hover:bg-white/10 cursor-pointer disabled:cursor-not-allowed"
           >
             <ChevronLeft className="h-4 w-4" />
-            <span>Trang trước</span>
+            <span>{t.latest.prevPage}</span>
           </button>
 
           <span className="px-3 text-sm font-semibold text-neutral-300">
-            Trang {page} / {totalPages}
+            {t.latest.pageWord} {page} / {totalPages}
           </span>
 
           <button
             type="button"
             disabled={page >= totalPages}
             onClick={() => setPage(page + 1)}
-            className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-[#1b1b1b] px-3.5 py-2 text-sm font-medium text-white disabled:opacity-40 hover:bg-white/15 cursor-pointer disabled:cursor-not-allowed"
+            className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#11131A] px-3.5 py-2 text-sm font-medium text-white disabled:opacity-40 hover:bg-white/10 cursor-pointer disabled:cursor-not-allowed"
           >
-            <span>Trang sau</span>
+            <span>{t.latest.nextPage}</span>
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>

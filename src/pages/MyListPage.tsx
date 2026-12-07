@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Play, Trash2, X } from 'lucide-react';
 import { MovieCard } from '../components/MovieCard';
+import { useLanguage } from '../context/LanguageContext';
 import { useMyList } from '../hooks/useMyList';
 import { useWatchHistory } from '../hooks/useWatchHistory';
 import { formatTime, resolveImageUrl } from '../utils/format';
@@ -10,6 +11,7 @@ export function MyListPage() {
   const [tab, setTab] = useState<'list' | 'history'>('list');
   const { myList, removeFromMyList } = useMyList();
   const { history, removeProgress, clearHistory } = useWatchHistory();
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   return (
@@ -17,49 +19,45 @@ export function MyListPage() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
-            Thư viện cá nhân
+            {t.myList.title}
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-neutral-400">
-            Lưu trữ trên trình duyệt (localStorage) — không cần đăng nhập.
-          </p>
+          <p className="mt-1 text-xs sm:text-sm text-neutral-400">{t.myList.subtitle}</p>
         </div>
 
-        <div className="flex items-center gap-2 rounded-full bg-[#0D1420] p-1 border border-cyan-400/20">
+        <div className="flex items-center gap-1.5 rounded-lg bg-[#11131A] p-1 border border-white/10">
           <button
             type="button"
             onClick={() => setTab('list')}
-            className={`rounded-full px-4 py-1.5 text-xs sm:text-sm font-semibold transition cursor-pointer ${
-              tab === 'list' ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold' : 'text-neutral-300 hover:text-white'
+            className={`rounded-md px-4 py-1.5 text-xs sm:text-sm font-semibold transition cursor-pointer ${
+              tab === 'list' ? 'bg-white text-black font-bold' : 'text-neutral-300 hover:text-white'
             }`}
           >
-            Danh sách của tôi ({myList.length})
+            {t.myList.tabList} ({myList.length})
           </button>
           <button
             type="button"
             onClick={() => setTab('history')}
-            className={`rounded-full px-4 py-1.5 text-xs sm:text-sm font-semibold transition cursor-pointer ${
-              tab === 'history' ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold' : 'text-neutral-300 hover:text-white'
+            className={`rounded-md px-4 py-1.5 text-xs sm:text-sm font-semibold transition cursor-pointer ${
+              tab === 'history'
+                ? 'bg-white text-black font-bold'
+                : 'text-neutral-300 hover:text-white'
             }`}
           >
-            Lịch sử xem ({history.length})
+            {t.myList.tabHistory} ({history.length})
           </button>
         </div>
       </div>
 
       {tab === 'list' ? (
         myList.length === 0 ? (
-          <div className="rounded-2xl border border-cyan-400/15 bg-[#0D1420] py-16 text-center">
-            <p className="text-base font-semibold text-neutral-200">
-              Danh sách của bạn đang trống.
-            </p>
-            <p className="mt-1 text-xs text-neutral-400">
-              Bấm nút "+" trên bất kỳ bộ phim nào để lưu lại xem sau.
-            </p>
+          <div className="rounded-xl border border-white/10 bg-[#11131A] py-16 text-center">
+            <p className="text-base font-semibold text-neutral-200">{t.myList.emptyList}</p>
+            <p className="mt-1 text-xs text-neutral-400">{t.myList.emptyListHint}</p>
             <Link
               to="/browse"
-              className="mt-4 inline-block rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 px-5 py-2 text-sm font-extrabold text-slate-950"
+              className="mt-4 inline-block rounded-lg bg-white px-5 py-2 text-sm font-bold text-black hover:bg-neutral-200"
             >
-              Khám phá kho phim
+              {t.myList.exploreCatalog}
             </Link>
           </div>
         ) : (
@@ -84,8 +82,8 @@ export function MyListPage() {
                 <button
                   type="button"
                   onClick={() => removeFromMyList(item.slug)}
-                  title="Xóa khỏi danh sách"
-                  className="absolute top-2 left-2 z-30 flex h-7 w-7 items-center justify-center rounded-full bg-[#070B12]/80 text-neutral-300 opacity-0 transition-opacity hover:bg-cyan-500 hover:text-slate-950 group-hover/saved:opacity-100 cursor-pointer"
+                  title={t.myList.removeFromList}
+                  className="absolute top-2 left-2 z-30 flex h-7 w-7 items-center justify-center rounded-full bg-black/80 text-neutral-300 opacity-0 transition-opacity hover:bg-white hover:text-black group-hover/saved:opacity-100 cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -94,15 +92,13 @@ export function MyListPage() {
           </div>
         )
       ) : history.length === 0 ? (
-        <div className="rounded-2xl border border-cyan-400/15 bg-[#0D1420] py-16 text-center">
-          <p className="text-base font-semibold text-neutral-200">
-            Chưa có lịch sử xem phim.
-          </p>
+        <div className="rounded-xl border border-white/10 bg-[#11131A] py-16 text-center">
+          <p className="text-base font-semibold text-neutral-200">{t.myList.emptyHistory}</p>
           <Link
             to="/"
-            className="mt-4 inline-block rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 px-5 py-2 text-sm font-extrabold text-slate-950"
+            className="mt-4 inline-block rounded-lg bg-white px-5 py-2 text-sm font-bold text-black hover:bg-neutral-200"
           >
-            Xem phim ngay
+            {t.myList.watchNow}
           </Link>
         </div>
       ) : (
@@ -111,10 +107,10 @@ export function MyListPage() {
             <button
               type="button"
               onClick={clearHistory}
-              className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-neutral-300 hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-neutral-300 hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              <span>Xóa toàn bộ lịch sử</span>
+              <span>{t.myList.clearAllHistory}</span>
             </button>
           </div>
 
@@ -129,10 +125,14 @@ export function MyListPage() {
                 <div
                   key={item.slug}
                   onClick={() => navigate(`/watch/${item.slug}/${item.episodeSlug}`)}
-                  className="vx-card group relative aspect-video cursor-pointer overflow-hidden rounded-xl bg-[#0D1420] ring-1 ring-cyan-400/15"
+                  className="group relative aspect-video cursor-pointer overflow-hidden rounded-lg bg-[#11131A] ring-1 ring-white/[0.08] hover:ring-white/30"
                 >
                   {imgSrc && (
-                    <img src={imgSrc} alt={item.name} className="h-full w-full object-cover" />
+                    <img
+                      src={imgSrc}
+                      alt={item.name}
+                      className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.06]"
+                    />
                   )}
                   <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/30 to-black/15" />
 
@@ -142,14 +142,14 @@ export function MyListPage() {
                       e.stopPropagation();
                       removeProgress(item.slug);
                     }}
-                    title="Xóa khỏi lịch sử"
-                    className="absolute top-2 right-2 z-20 flex h-7 w-7 items-center justify-center rounded-full bg-[#070B12]/80 text-neutral-300 hover:bg-cyan-500 hover:text-slate-950 cursor-pointer"
+                    title={t.myList.removeFromHistory}
+                    className="absolute top-2 right-2 z-20 flex h-7 w-7 items-center justify-center rounded-full bg-black/80 text-neutral-300 hover:bg-white hover:text-black cursor-pointer"
                   >
                     <X className="h-4 w-4" />
                   </button>
 
                   <div className="absolute inset-0 flex items-center justify-center opacity-0 transition-opacity group-hover:opacity-100">
-                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 shadow-lg">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-black shadow-lg">
                       <Play className="h-6 w-6 fill-current ml-0.5" />
                     </div>
                   </div>
@@ -164,7 +164,7 @@ export function MyListPage() {
 
                   <div className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
                     <div
-                      className="h-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-500"
+                      className="h-full bg-gradient-to-r from-emerald-400 to-sky-400"
                       style={{ width: `${pct}%` }}
                     />
                   </div>

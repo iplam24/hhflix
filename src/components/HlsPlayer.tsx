@@ -14,6 +14,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 import { useSecurity } from '../context/SecurityContext';
 import { formatTime } from '../utils/format';
 
@@ -36,29 +37,25 @@ interface QualityLevel {
 
 type PictureMode = 'hd_plus' | 'cinema' | 'original';
 
-const PICTURE_MODE_KEY = 'vxphim_picture_mode';
+const PICTURE_MODE_KEY = 'xphim_picture_mode';
 const PICTURE_MODES: {
   id: PictureMode;
-  label: string;
   shortLabel: string;
   filter: string;
 }[] = [
   {
     id: 'hd_plus',
-    label: 'Siêu nét HD+',
     shortLabel: 'HD+',
-    filter: 'url(#vxphim-sharpen) contrast(1.06) saturate(1.08)',
+    filter: 'url(#xphim-sharpen) contrast(1.06) saturate(1.08)',
   },
   {
     id: 'cinema',
-    label: 'Điện ảnh',
     shortLabel: 'Cinema',
-    filter: 'url(#vxphim-sharpen) contrast(1.1) saturate(1.15) brightness(0.98)',
+    filter: 'url(#xphim-sharpen) contrast(1.1) saturate(1.15) brightness(0.98)',
   },
   {
     id: 'original',
-    label: 'Gốc',
-    shortLabel: 'Gốc',
+    shortLabel: 'Native',
     filter: 'none',
   },
 ];
@@ -77,6 +74,9 @@ export function HlsPlayer({
   onNextEpisode,
 }: HlsPlayerProps) {
   const { isBlocked } = useSecurity();
+  const { t } = useLanguage();
+  const tRef = useRef(t);
+  tRef.current = t;
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
@@ -203,7 +203,7 @@ export function HlsPlayer({
         }
         const mapped: QualityLevel[] = data.levels.map((lvl, idx) => ({
           index: idx,
-          label: lvl.height ? `${lvl.height}p` : `Mức ${idx + 1}`,
+          label: lvl.height ? `${lvl.height}p` : `${tRef.current.player.levelPrefix} ${idx + 1}`,
         }));
         setLevels(mapped);
         video.play().catch(() => {
@@ -219,9 +219,7 @@ export function HlsPlayer({
           networkErrCount += 1;
           if (networkErrCount >= 3 && embedUrl) {
             hls.stopLoad();
-            triggerErrorFallback(
-              'Luồng HLS nguồn này tạm gián đoạn — đang tự chuyển sang Embed Player...'
-            );
+            triggerErrorFallback(tRef.current.player.hlsInterruptedFallback);
             return;
           }
         }
@@ -229,16 +227,14 @@ export function HlsPlayer({
           if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
             triggerErrorFallback(
               embedUrl
-                ? 'Luồng HLS nguồn này tạm gián đoạn — đang tự chuyển sang Embed Player...'
-                : 'Không thể tải luồng HLS. Vui lòng thử server khác.'
+                ? tRef.current.player.hlsInterruptedFallback
+                : tRef.current.player.hlsInterruptedOther
             );
           } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
             hls.recoverMediaError();
           } else {
             triggerErrorFallback(
-              embedUrl
-                ? 'Trình phát HLS gặp sự cố — đang tự chuyển sang Embed Player...'
-                : 'Trình phát HLS gặp sự cố.'
+              embedUrl ? tRef.current.player.hlsErrorFallback : tRef.current.player.hlsError
             );
           }
         }
@@ -251,7 +247,7 @@ export function HlsPlayer({
       };
       video.addEventListener('loadedmetadata', onMeta, { once: true });
     } else {
-      triggerErrorFallback('Trình duyệt không hỗ trợ HLS.');
+      triggerErrorFallback(tRef.current.player.browserUnsupported);
     }
 
     return () => {
@@ -443,10 +439,17 @@ export function HlsPlayer({
     handlePictureModeChange(next);
   };
 
+  const activePictureLabel =
+    pictureMode === 'hd_plus'
+      ? t.player.modeHdPlus
+      : pictureMode === 'cinema'
+        ? t.player.modeCinema
+        : t.player.modeOriginal;
+
   if (isBlocked) {
     return (
-      <div className="flex aspect-video w-full items-center justify-center rounded-lg bg-black ring-1 ring-white/10">
-        <p className="text-sm text-neutral-400">Trình phát tạm khóa khi DevTools đang mở.</p>
+      <div className="flex aspect-video w-full items-center justify-center rounded-lg bg-[#090A0F] ring-1 ring-white/10">
+        <p className="text-sm text-neutral-400">{t.player.devtoolsBlocked}</p>
       </div>
     );
   }
@@ -455,7 +458,7 @@ export function HlsPlayer({
     <div className="space-y-3">
       <svg width="0" height="0" className="absolute pointer-events-none" aria-hidden="true">
         <defs>
-          <filter id="vxphim-sharpen">
+          <filter id="xphim-sharpen">
             <feConvolveMatrix
               order="3"
               preserveAlpha="true"
@@ -483,7 +486,7 @@ export function HlsPlayer({
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center text-sm text-neutral-400">
-              Không có đường dẫn Embed cho tập này.
+              {t.player.noEmbed}
             </div>
           )
         ) : (
@@ -564,7 +567,7 @@ export function HlsPlayer({
             {/* Buffering Spinner */}
             {buffering && !errorMsg && (
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25">
-                <div className="h-12 w-12 animate-spin rounded-full border-4 border-cyan-500/20 border-t-emerald-400" />
+                <div className="h-12 w-12 animate-spin rounded-full border-4 border-white/20 border-t-white" />
               </div>
             )}
 
@@ -588,8 +591,8 @@ export function HlsPlayer({
               <button
                 type="button"
                 onClick={togglePlay}
-                aria-label="Phát video"
-                className="btn-sheen absolute inset-0 m-auto flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 shadow-[0_0_28px_rgba(6,182,212,0.45)] transition-transform duration-200 hover:scale-110 cursor-pointer"
+                aria-label={t.hero.playNow}
+                className="absolute inset-0 m-auto flex h-16 w-16 items-center justify-center rounded-full bg-white text-black shadow-2xl transition-colors duration-200 hover:bg-neutral-200 cursor-pointer"
               >
                 <Play className="h-8 w-8 fill-current ml-1" />
               </button>
@@ -609,10 +612,10 @@ export function HlsPlayer({
                       setErrorMsg(null);
                       setMode('embed');
                     }}
-                    className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 px-4 py-2 text-sm font-extrabold text-slate-950 cursor-pointer"
+                    className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-bold text-black hover:bg-neutral-200 cursor-pointer"
                   >
                     <ExternalLink className="h-4 w-4" />
-                    <span>{autoSwitching ? 'Chuyển ngay' : 'Chuyển sang Embed Player'}</span>
+                    <span>{autoSwitching ? t.player.switchNow : t.player.switchToEmbed}</span>
                   </button>
                 )}
               </div>
@@ -621,9 +624,9 @@ export function HlsPlayer({
             {/* Next episode countdown overlay */}
             {nextCountdown !== null && hasNextEpisode && (
               <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
-                <div className="w-full max-w-sm rounded-xl border border-white/15 bg-[#181818] p-5 text-center shadow-2xl">
+                <div className="w-full max-w-sm rounded-xl border border-white/15 bg-[#12151E] p-5 text-center shadow-2xl">
                   <p className="text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                    Tập tiếp theo sau {nextCountdown}s
+                    {t.player.nextEpInPrefix} {nextCountdown}s
                   </p>
                   <p className="mt-1 text-lg font-bold text-white">{nextEpisodeName}</p>
                   <div className="mt-4 flex items-center justify-center gap-3">
@@ -633,30 +636,30 @@ export function HlsPlayer({
                         setNextCountdown(null);
                         onNextEpisode?.();
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-md bg-white px-4 py-2 text-sm font-bold text-black hover:bg-neutral-200 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2 text-sm font-bold text-black hover:bg-neutral-200 cursor-pointer"
                     >
                       <Play className="h-4 w-4 fill-current" />
-                      <span>Phát ngay</span>
+                      <span>{t.player.playNow}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setNextCountdown(null)}
-                      className="rounded-md bg-white/15 px-4 py-2 text-sm font-semibold text-white hover:bg-white/25 cursor-pointer"
+                      className="rounded-lg bg-white/15 px-4 py-2 text-sm font-semibold text-white hover:bg-white/25 cursor-pointer"
                     >
-                      Hủy
+                      {t.player.cancel}
                     </button>
                   </div>
                 </div>
               </div>
             )}
 
-            {/* VXPHIM Control Bar */}
+            {/* Player Control Bar */}
             <div
               className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-3 sm:px-5 pt-10 pb-3 transition-opacity duration-300 ${
                 controlsVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
               }`}
             >
-              {/* Seek timeline with glowing cyan thumb */}
+              {/* Seek timeline */}
               <div className="group/bar relative mb-3 flex h-4 items-center">
                 <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-white/25 transition-all group-hover/bar:h-2">
                   <div
@@ -664,12 +667,12 @@ export function HlsPlayer({
                     style={{ width: `${bufferedPct}%` }}
                   />
                   <div
-                    className="absolute inset-y-0 left-0 bg-gradient-to-r from-emerald-400 via-cyan-400 to-blue-500"
+                    className="absolute inset-y-0 left-0 bg-gradient-to-r from-emerald-400 to-sky-400"
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>
                 <div
-                  className="pointer-events-none absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-cyan-400 opacity-0 shadow-[0_0_12px_rgba(34,211,238,0.9)] ring-2 ring-white transition-opacity group-hover/bar:opacity-100"
+                  className="pointer-events-none absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white opacity-0 shadow ring-2 ring-sky-400/80 transition-opacity group-hover/bar:opacity-100"
                   style={{ left: `${progressPct}%` }}
                 />
                 <input
@@ -683,7 +686,7 @@ export function HlsPlayer({
                     setCurrentTime(next);
                     if (videoRef.current) videoRef.current.currentTime = next;
                   }}
-                  aria-label="Tua video"
+                  aria-label={t.player.seekAria}
                   className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                 />
               </div>
@@ -693,8 +696,8 @@ export function HlsPlayer({
                   <button
                     type="button"
                     onClick={togglePlay}
-                    title={playing ? 'Tạm dừng (Space)' : 'Phát (Space)'}
-                    className="text-white hover:text-cyan-400 transition cursor-pointer"
+                    title={playing ? t.player.pauseTitle : t.player.playTitle}
+                    className="text-white hover:text-neutral-300 transition cursor-pointer"
                   >
                     {playing ? (
                       <Pause className="h-5 w-5 sm:h-6 sm:w-6 fill-current" />
@@ -706,7 +709,7 @@ export function HlsPlayer({
                   <button
                     type="button"
                     onClick={() => seekBy(-10)}
-                    title="Lùi 10 giây (J)"
+                    title={t.player.back10Title}
                     className="text-neutral-200 hover:text-white transition cursor-pointer"
                   >
                     <RotateCcw className="h-5 w-5" />
@@ -715,7 +718,7 @@ export function HlsPlayer({
                   <button
                     type="button"
                     onClick={() => seekBy(10)}
-                    title="Tiến 10 giây (L)"
+                    title={t.player.forward10Title}
                     className="text-neutral-200 hover:text-white transition cursor-pointer"
                   >
                     <RotateCw className="h-5 w-5" />
@@ -725,7 +728,7 @@ export function HlsPlayer({
                     <button
                       type="button"
                       onClick={toggleMute}
-                      title="Tắt/Bật tiếng (M)"
+                      title={t.player.muteTitle}
                       className="text-neutral-200 hover:text-white transition cursor-pointer"
                     >
                       {muted || volume === 0 ? (
@@ -749,8 +752,8 @@ export function HlsPlayer({
                           videoRef.current.muted = val === 0;
                         }
                       }}
-                      aria-label="Âm lượng"
-                      className="hidden sm:block w-16 md:w-20 accent-cyan-400 cursor-pointer"
+                      aria-label={t.player.volumeAria}
+                      className="hidden sm:block w-16 md:w-20 accent-white cursor-pointer"
                     />
                   </div>
 
@@ -767,20 +770,20 @@ export function HlsPlayer({
                   <button
                     type="button"
                     onClick={cyclePictureMode}
-                    title={`Chế độ hình ảnh: ${activePictureConfig.label} (bấm để đổi)`}
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold tracking-wide transition cursor-pointer ${
+                    title={`${t.player.pictureModePrefix} ${activePictureLabel} ${t.player.clickToSwitch}`}
+                    className={`rounded-md px-2 py-0.5 text-[11px] font-bold tracking-wide transition cursor-pointer ${
                       pictureMode === 'original'
                         ? 'bg-white/10 text-neutral-300 hover:bg-white/20'
-                        : 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 shadow-sm'
+                        : 'bg-white text-black hover:bg-neutral-200'
                     }`}
                   >
-                    {activePictureConfig.shortLabel}
+                    {pictureMode === 'original' ? t.player.modeOriginal : activePictureConfig.shortLabel}
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setSettingsOpen((v) => !v)}
-                    title="Cài đặt chất lượng & tốc độ"
+                    title={t.player.settingsTitle}
                     className="inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs font-semibold text-neutral-200 hover:bg-white/15 cursor-pointer"
                   >
                     <Settings className="h-4 w-4" />
@@ -794,7 +797,7 @@ export function HlsPlayer({
                     <button
                       type="button"
                       onClick={handlePip}
-                      title="Hình trong hình (PiP)"
+                      title={t.player.pipTitle}
                       className="hidden sm:inline-flex text-neutral-200 hover:text-white cursor-pointer"
                     >
                       <PictureInPicture2 className="h-5 w-5" />
@@ -804,7 +807,7 @@ export function HlsPlayer({
                   <button
                     type="button"
                     onClick={toggleFullscreen}
-                    title="Toàn màn hình (F)"
+                    title={t.player.fullscreenTitle}
                     className="text-neutral-200 hover:text-white cursor-pointer"
                   >
                     {isFullscreen ? (
@@ -815,10 +818,10 @@ export function HlsPlayer({
                   </button>
 
                   {settingsOpen && (
-                    <div className="absolute right-0 bottom-10 z-40 w-56 rounded-xl border border-cyan-400/20 bg-[#0B1320]/96 p-3 shadow-2xl backdrop-blur-xl">
+                    <div className="absolute right-0 bottom-10 z-40 w-60 rounded-xl border border-white/15 bg-[#12151E]/96 p-3.5 shadow-2xl backdrop-blur-xl">
                       <div className="mb-3">
                         <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-neutral-400">
-                          Độ phân giải
+                          {t.player.resolution}
                         </p>
                         {levels.length > 1 ? (
                           <div className="flex flex-wrap gap-1.5">
@@ -827,11 +830,11 @@ export function HlsPlayer({
                               onClick={() => handleQualityChange(-1)}
                               className={`rounded px-2 py-1 text-xs font-semibold cursor-pointer ${
                                 currentLevel === -1
-                                  ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold'
+                                  ? 'bg-white text-black font-bold'
                                   : 'bg-white/10 text-neutral-300 hover:bg-white/20'
                               }`}
                             >
-                              Auto
+                              {t.player.auto}
                             </button>
                             {levels.map((lvl) => (
                               <button
@@ -840,7 +843,7 @@ export function HlsPlayer({
                                 onClick={() => handleQualityChange(lvl.index)}
                                 className={`rounded px-2 py-1 text-xs font-semibold cursor-pointer ${
                                   currentLevel === lvl.index
-                                    ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold'
+                                    ? 'bg-white text-black font-bold'
                                     : 'bg-white/10 text-neutral-300 hover:bg-white/20'
                                 }`}
                               >
@@ -850,41 +853,49 @@ export function HlsPlayer({
                           </div>
                         ) : (
                           <div className="space-y-1">
-                            <span className="inline-block rounded bg-gradient-to-r from-emerald-400 to-cyan-400 px-2.5 py-1 text-xs font-bold text-slate-950">
-                              {detectedRes ? `${detectedRes} (Nguồn cố định)` : 'FHD (Nguồn cố định)'}
+                            <span className="inline-block rounded bg-white px-2.5 py-1 text-xs font-bold text-black">
+                              {detectedRes
+                                ? `${detectedRes} ${t.player.fixedSourceSuffix}`
+                                : t.player.fixedSourceFallback}
                             </span>
-                            <p className="text-[11px] text-neutral-400">
-                              Nguồn hiện tại phát 1 mức chất lượng gốc.
-                            </p>
+                            <p className="text-[11px] text-neutral-400">{t.player.fixedSourceNote}</p>
                           </div>
                         )}
                       </div>
 
                       <div className="mb-3">
                         <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-neutral-400">
-                          Chất lượng hình ảnh
+                          {t.player.pictureQuality}
                         </p>
                         <div className="flex flex-wrap gap-1.5">
-                          {PICTURE_MODES.map((pm) => (
-                            <button
-                              key={pm.id}
-                              type="button"
-                              onClick={() => handlePictureModeChange(pm.id)}
-                              className={`rounded px-2 py-1 text-xs font-semibold cursor-pointer ${
-                                pictureMode === pm.id
-                                  ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold'
-                                  : 'bg-white/10 text-neutral-300 hover:bg-white/20'
-                              }`}
-                            >
-                              {pm.label}
-                            </button>
-                          ))}
+                          {PICTURE_MODES.map((pm) => {
+                            const label =
+                              pm.id === 'hd_plus'
+                                ? t.player.modeHdPlus
+                                : pm.id === 'cinema'
+                                  ? t.player.modeCinema
+                                  : t.player.modeOriginal;
+                            return (
+                              <button
+                                key={pm.id}
+                                type="button"
+                                onClick={() => handlePictureModeChange(pm.id)}
+                                className={`rounded px-2 py-1 text-xs font-semibold cursor-pointer ${
+                                  pictureMode === pm.id
+                                    ? 'bg-white text-black font-bold'
+                                    : 'bg-white/10 text-neutral-300 hover:bg-white/20'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
 
                       <div>
                         <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-neutral-400">
-                          Tốc độ phát
+                          {t.player.playbackSpeed}
                         </p>
                         <div className="flex flex-wrap gap-1.5">
                           {SPEED_OPTIONS.map((rate) => (
@@ -894,7 +905,7 @@ export function HlsPlayer({
                               onClick={() => handleSpeedChange(rate)}
                               className={`rounded px-2 py-1 text-xs font-semibold cursor-pointer ${
                                 playbackRate === rate
-                                  ? 'bg-white text-black'
+                                  ? 'bg-white text-black font-bold'
                                   : 'bg-white/10 text-neutral-300 hover:bg-white/20'
                               }`}
                             >
@@ -916,17 +927,15 @@ export function HlsPlayer({
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-400">
         <div className="space-y-1">
           <span>
-            Trình phát:{' '}
+            {t.player.playerLabel}{' '}
             <strong className="text-neutral-200">
               {mode === 'hls'
-                ? `HLS Trực tiếp${detectedRes ? ` (${detectedRes})` : ''}`
-                : 'Embed Player (VIP Dự phòng)'}
+                ? `${t.player.hlsLive}${detectedRes ? ` (${detectedRes})` : ''}`
+                : t.player.embedBackup}
             </strong>
           </span>
           {mode === 'embed' && (
-            <p className="text-[11px] text-neutral-400">
-              Trình phát nhúng dự phòng (Không QC). Bạn có thể chuyển lại HLS Player bất kỳ lúc nào.
-            </p>
+            <p className="text-[11px] text-neutral-400">{t.player.embedNote}</p>
           )}
         </div>
 
@@ -935,24 +944,24 @@ export function HlsPlayer({
             <button
               type="button"
               onClick={() => setMode('hls')}
-              className={`rounded-full px-3 py-1 font-semibold transition cursor-pointer ${
+              className={`rounded-lg px-3 py-1 font-semibold transition cursor-pointer ${
                 mode === 'hls'
-                  ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold'
+                  ? 'bg-white text-black font-bold'
                   : 'bg-white/10 text-neutral-300 hover:bg-white/20'
               }`}
             >
-              HLS Player
+              {t.player.hlsBtn}
             </button>
             <button
               type="button"
               onClick={() => setMode('embed')}
-              className={`rounded-full px-3 py-1 font-semibold transition cursor-pointer ${
+              className={`rounded-lg px-3 py-1 font-semibold transition cursor-pointer ${
                 mode === 'embed'
-                  ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 font-bold'
+                  ? 'bg-white text-black font-bold'
                   : 'bg-white/10 text-neutral-300 hover:bg-white/20'
               }`}
             >
-              Embed Player
+              {t.player.embedBtn}
             </button>
           </div>
         )}

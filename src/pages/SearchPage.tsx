@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Clock, Search, Sparkles, X } from 'lucide-react';
+import { Clock, Search, X } from 'lucide-react';
 import { MovieCard } from '../components/MovieCard';
+import { useLanguage } from '../context/LanguageContext';
 import { fetchMovieList, searchMovies } from '../services/kkphim';
 import type { MovieItem } from '../types/movie';
 import {
@@ -22,6 +23,7 @@ export function SearchPage() {
   const [recent, setRecent] = useState<string[]>(() => getRecentSearches());
   const [recommended, setRecommended] = useState<MovieItem[]>([]);
   const [loadingRecs, setLoadingRecs] = useState(true);
+  const { t } = useLanguage();
 
   useEffect(() => {
     setInput(initialQ);
@@ -67,7 +69,7 @@ export function SearchPage() {
         })
         .catch((err) => {
           if (!cancelled) {
-            setError(err instanceof Error ? err.message : 'Lỗi tìm kiếm');
+            setError(err instanceof Error ? err.message : t.search.searchError);
           }
         })
         .finally(() => {
@@ -79,7 +81,7 @@ export function SearchPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [initialQ]);
+  }, [initialQ, t.search.searchError]);
 
   const applyKeyword = (kw: string, saveToRecent = false) => {
     setInput(kw);
@@ -99,7 +101,7 @@ export function SearchPage() {
     <main className="mx-auto min-h-screen max-w-[1600px] px-4 pt-24 pb-12 sm:px-8 lg:px-12">
       <div className="mb-8 max-w-3xl">
         <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
-          Tìm kiếm phim
+          {t.search.pageTitle}
         </h1>
         <form onSubmit={handleSubmit} className="mt-4 flex gap-2">
           <div className="relative flex-1">
@@ -108,14 +110,14 @@ export function SearchPage() {
               type="text"
               value={input}
               onChange={(e) => applyKeyword(e.target.value)}
-              placeholder="Nhập tên phim bộ, phim lẻ, hoạt hình..."
-              className="w-full rounded-xl border border-cyan-400/20 bg-[#0D1420] py-3 pl-11 pr-10 text-sm sm:text-base text-white placeholder-neutral-500 outline-none focus:border-cyan-400"
+              placeholder={t.search.searchPlaceholder}
+              className="w-full rounded-lg border border-white/15 bg-[#11131A] py-3 pl-11 pr-10 text-sm sm:text-base text-white placeholder-neutral-500 outline-none focus:border-white/40"
             />
             {input && (
               <button
                 type="button"
                 onClick={() => applyKeyword('')}
-                aria-label="Xóa từ khóa"
+                aria-label={t.search.clear}
                 className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 text-neutral-400 hover:bg-white/10 hover:text-white cursor-pointer"
               >
                 <X className="h-4 w-4" />
@@ -128,12 +130,12 @@ export function SearchPage() {
           <div className="mt-3.5 flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1 text-xs font-medium text-neutral-400">
               <Clock className="h-3.5 w-3.5" />
-              Gần đây:
+              {t.search.recentLabel}
             </span>
             {recent.map((term) => (
               <div
                 key={term}
-                className="inline-flex items-center rounded-full border border-white/15 bg-white/5 text-xs text-neutral-200 hover:bg-white/15"
+                className="inline-flex items-center rounded-md border border-white/10 bg-white/[0.04] text-xs text-neutral-200 hover:bg-white/10"
               >
                 <button
                   type="button"
@@ -145,7 +147,7 @@ export function SearchPage() {
                 <button
                   type="button"
                   onClick={() => setRecent(removeRecentSearch(term))}
-                  aria-label={`Xóa "${term}"`}
+                  aria-label={`${t.search.removePrefix} "${term}"`}
                   className="py-1 pr-2.5 text-neutral-400 hover:text-white cursor-pointer"
                 >
                   <X className="h-3 w-3" />
@@ -157,22 +159,19 @@ export function SearchPage() {
               onClick={() => setRecent(clearRecentSearches())}
               className="text-xs text-neutral-500 hover:text-white cursor-pointer"
             >
-              Xóa hết
+              {t.search.clearHistory}
             </button>
           </div>
         )}
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1 text-xs text-neutral-500">
-            <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
-            Gợi ý:
-          </span>
+          <span className="text-xs text-neutral-500">{t.search.suggestionsLabel}</span>
           {TRENDING_KEYWORDS.map((kw) => (
             <button
               key={kw}
               type="button"
               onClick={() => applyKeyword(kw, true)}
-              className="rounded-full border border-cyan-400/20 bg-white/5 px-3 py-1 text-xs font-medium text-neutral-300 transition-colors hover:border-emerald-400/60 hover:bg-emerald-500/15 hover:text-white cursor-pointer"
+              className="rounded-md border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-neutral-300 transition-colors hover:border-white/25 hover:bg-white/10 hover:text-white cursor-pointer"
             >
               {kw}
             </button>
@@ -182,11 +181,13 @@ export function SearchPage() {
 
       {!initialQ.trim() ? (
         <section className="space-y-4">
-          <h2 className="text-lg sm:text-xl font-bold text-white">Đề xuất xem ngay</h2>
+          <h2 className="text-lg sm:text-xl font-bold text-white">
+            {t.search.recommendedTitle}
+          </h2>
           {loadingRecs ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
               {Array.from({ length: 8 }).map((_, i) => (
-                <div key={i} className="aspect-video rounded-md skeleton-shimmer" />
+                <div key={i} className="aspect-video rounded-lg skeleton-shimmer" />
               ))}
             </div>
           ) : recommended.length > 0 ? (
@@ -198,8 +199,8 @@ export function SearchPage() {
               ))}
             </div>
           ) : (
-            <div className="rounded-xl border border-cyan-400/15 bg-[#0D1420] py-14 text-center text-sm text-neutral-400">
-              Nhập từ khóa hoặc chọn gợi ý phía trên để tìm bộ phim bạn muốn xem.
+            <div className="rounded-xl border border-white/10 bg-[#11131A] py-14 text-center text-sm text-neutral-400">
+              {t.search.emptyPrompt}
             </div>
           )}
         </section>
@@ -210,23 +211,21 @@ export function SearchPage() {
       ) : loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
           {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="aspect-video rounded-md skeleton-shimmer" />
+            <div key={i} className="aspect-video rounded-lg skeleton-shimmer" />
           ))}
         </div>
       ) : items.length === 0 ? (
-        <div className="rounded-xl border border-cyan-400/15 bg-[#0D1420] py-14 text-center">
+        <div className="rounded-xl border border-white/10 bg-[#11131A] py-14 text-center">
           <p className="text-base font-semibold text-neutral-200">
-            Không tìm thấy phim nào cho "{initialQ}".
+            {t.search.noResults} "{initialQ}".
           </p>
-          <p className="mt-1 text-xs text-neutral-400">
-            Thử từ khóa ngắn hơn hoặc bỏ dấu tiếng Việt.
-          </p>
+          <p className="mt-1 text-xs text-neutral-400">{t.search.noResultsHint}</p>
         </div>
       ) : (
         <>
           <p className="mb-4 text-sm text-neutral-400">
-            Tìm thấy <strong className="text-white">{items.length}</strong> kết quả cho{' '}
-            <span className="text-white">"{initialQ}"</span>
+            {t.search.foundPrefix} <strong className="text-white">{items.length}</strong>{' '}
+            {t.search.foundMiddle} <span className="text-white">"{initialQ}"</span>
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
             {items.map((movie) => (

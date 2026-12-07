@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ContinueWatchingRow } from '../components/ContinueWatchingRow';
 import { HeroBillboard } from '../components/HeroBillboard';
 import { MovieRow } from '../components/MovieRow';
+import { useLanguage } from '../context/LanguageContext';
 import { useInView } from '../hooks/useInView';
 import { fetchMovieList, type MovieQueryParams } from '../services/kkphim';
 import type { MovieItem } from '../types/movie';
@@ -23,7 +24,7 @@ function DeferredMovieRow({
   query: MovieQueryParams;
   viewAllTo: string;
 }) {
-  const { ref, inView } = useInView<HTMLDivElement>('360px');
+  const { ref, inView } = useInView<HTMLDivElement>('380px');
   const [state, setState] = useState<RowState>(initialRow);
   const queryKey = JSON.stringify(query);
 
@@ -41,7 +42,7 @@ function DeferredMovieRow({
           setState({
             items: [],
             loading: false,
-            error: err instanceof Error ? err.message : 'Lỗi tải dữ liệu',
+            error: err instanceof Error ? err.message : 'Error loading data',
           });
         }
       });
@@ -53,7 +54,7 @@ function DeferredMovieRow({
   }, [inView, queryKey]);
 
   return (
-    <div ref={ref}>
+    <div ref={ref} className="min-h-[244px]">
       <MovieRow
         title={title}
         movies={state.items}
@@ -70,6 +71,7 @@ export function HomePage() {
   const [series, setSeries] = useState<RowState>(initialRow);
   const [singleMovies, setSingleMovies] = useState<RowState>(initialRow);
   const [donghua, setDonghua] = useState<RowState>(initialRow);
+  const { t } = useLanguage();
 
   useEffect(() => {
     let cancelled = false;
@@ -86,13 +88,12 @@ export function HomePage() {
           setter({
             items: [],
             loading: false,
-            error: err instanceof Error ? err.message : 'Lỗi tải dữ liệu',
+            error: err instanceof Error ? err.message : 'Error loading data',
           });
         }
       }
     };
 
-    // Eagerly fetch above-the-fold rows; lower rows load lazily on scroll
     loadRow(() => fetchMovieList({ page: 1, limit: 16 }).then((r) => r.items), setLatest);
     loadRow(
       () => fetchMovieList({ list: 'phim-bo', page: 1, limit: 18 }).then((r) => r.items),
@@ -119,14 +120,14 @@ export function HomePage() {
   }, []);
 
   return (
-    <main className="min-h-screen bg-[#070B12] vx-ambient-mesh">
+    <main className="min-h-screen bg-[#090A0F]">
       <HeroBillboard movies={latest.items} loading={latest.loading} />
 
-      <div className="relative z-20 -mt-10 sm:-mt-16 space-y-2 pb-6">
+      <div className="relative z-20 -mt-6 sm:-mt-8 space-y-2 pb-6">
         <ContinueWatchingRow />
 
         <MovieRow
-          title="Top 10 Phim Mới Cập Nhật"
+          title={t.rows.top10Latest}
           movies={latest.items.slice(0, 10)}
           loading={latest.loading}
           error={latest.error}
@@ -135,7 +136,7 @@ export function HomePage() {
         />
 
         <MovieRow
-          title="Phim Bộ Mới Nhất"
+          title={t.rows.latestSeries}
           movies={series.items}
           loading={series.loading}
           error={series.error}
@@ -143,7 +144,7 @@ export function HomePage() {
         />
 
         <MovieRow
-          title="Phim Lẻ Tuyển Chọn"
+          title={t.rows.selectedMovies}
           movies={singleMovies.items}
           loading={singleMovies.loading}
           error={singleMovies.error}
@@ -151,7 +152,7 @@ export function HomePage() {
         />
 
         <MovieRow
-          title="Hoạt Hình Trung Quốc (Donghua)"
+          title={t.rows.donghuaRow}
           movies={donghua.items}
           loading={donghua.loading}
           error={donghua.error}
@@ -159,31 +160,31 @@ export function HomePage() {
         />
 
         <DeferredMovieRow
-          title="Phim Hàn Quốc Hot"
+          title={t.rows.koreanHot}
           query={{ country: 'han-quoc', page: 1, limit: 18 }}
           viewAllTo="/browse?country=han-quoc"
         />
 
         <DeferredMovieRow
-          title="Bom Tấn Âu Mỹ"
+          title={t.rows.westernBlockbusters}
           query={{ country: 'au-my', page: 1, limit: 18 }}
           viewAllTo="/browse?country=au-my"
         />
 
         <DeferredMovieRow
-          title="Anime Nhật Bản"
+          title={t.rows.animeJapan}
           query={{ list: 'hoat-hinh', country: 'nhat-ban', page: 1, limit: 18 }}
           viewAllTo="/browse?list=hoat-hinh&country=nhat-ban"
         />
 
         <DeferredMovieRow
-          title="Phim Thuyết Minh"
+          title={t.rows.dubbedMovies}
           query={{ list: 'phim-thuyet-minh', page: 1, limit: 18 }}
           viewAllTo="/browse?list=phim-thuyet-minh"
         />
 
         <DeferredMovieRow
-          title="Hành Động & Kịch Tính"
+          title={t.rows.actionDrama}
           query={{ category: 'hanh-dong', page: 1, limit: 18 }}
           viewAllTo="/browse?category=hanh-dong"
         />

@@ -11,6 +11,7 @@ import {
 import { EpisodePicker } from '../components/EpisodePicker';
 import { HlsPlayer } from '../components/HlsPlayer';
 import { MovieRow } from '../components/MovieRow';
+import { useLanguage } from '../context/LanguageContext';
 import { useMyList } from '../hooks/useMyList';
 import { useWatchHistory } from '../hooks/useWatchHistory';
 import { fetchDonghuaList, fetchMovieDetail } from '../services/kkphim';
@@ -33,6 +34,7 @@ export function WatchPage() {
 
   const { isInMyList, toggleMyList } = useMyList();
   const { getProgress, saveProgress } = useWatchHistory();
+  const { t, lang } = useLanguage();
 
   useEffect(() => {
     if (!slug) return;
@@ -165,7 +167,7 @@ export function WatchPage() {
   if (loading) {
     return (
       <main className="mx-auto min-h-screen max-w-[1400px] px-4 pt-20 pb-12 sm:px-8">
-        <div className="aspect-video w-full animate-pulse rounded-lg bg-neutral-900" />
+        <div className="aspect-video w-full rounded-lg skeleton-shimmer" />
       </main>
     );
   }
@@ -173,13 +175,13 @@ export function WatchPage() {
   if (error || !movie) {
     return (
       <main className="mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center px-4 text-center">
-        <p className="text-lg font-bold text-red-400">{error || 'Không tìm thấy phim'}</p>
+        <p className="text-lg font-bold text-red-400">{error || t.watch.notFound}</p>
         <Link
           to="/"
-          className="mt-4 inline-flex items-center gap-2 rounded-md bg-white px-4 py-2 text-sm font-bold text-black"
+          className="mt-4 inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-bold text-black"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span>Về trang chủ</span>
+          <span>{t.watch.backHomeBtn}</span>
         </Link>
       </main>
     );
@@ -188,7 +190,7 @@ export function WatchPage() {
   const saved = isInMyList(movie.slug);
 
   return (
-    <main className="min-h-screen bg-[#070B12] pt-20 pb-12">
+    <main className="min-h-screen bg-[#090A0F] pt-20 pb-12">
       <div className="mx-auto max-w-[1400px] px-4 sm:px-8">
         {/* Top bar */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -196,7 +198,7 @@ export function WatchPage() {
             <Link
               to={`/movie/${movie.slug}`}
               className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 transition"
-              title="Quay lại chi tiết phim"
+              title={t.watch.backToDetail}
             >
               <ArrowLeft className="h-5 w-5" />
             </Link>
@@ -204,7 +206,7 @@ export function WatchPage() {
               <h1 className="truncate text-base sm:text-xl font-bold text-white">
                 {movie.name}
                 {currentEpisode && (
-                  <span className="ml-2 text-cyan-400">• {currentEpisode.name}</span>
+                  <span className="ml-2 text-neutral-300">• {currentEpisode.name}</span>
                 )}
               </h1>
               <p className="truncate text-xs text-neutral-400">
@@ -223,12 +225,12 @@ export function WatchPage() {
               {saved ? (
                 <>
                   <Check className="h-4 w-4 text-emerald-400" />
-                  <span>Đã lưu</span>
+                  <span>{t.watch.saved}</span>
                 </>
               ) : (
                 <>
                   <Plus className="h-4 w-4" />
-                  <span>Lưu phim</span>
+                  <span>{t.watch.saveMovie}</span>
                 </>
               )}
             </button>
@@ -238,16 +240,16 @@ export function WatchPage() {
               className="inline-flex items-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
             >
               <Info className="h-4 w-4" />
-              <span>Chi tiết</span>
+              <span>{t.watch.details}</span>
             </Link>
           </div>
         </div>
 
-        {/* Video Player with Lightweight CSS Cinema Ambient Glow */}
+        {/* Video Player with Subtle Cinema Ambient Glow */}
         <div className="relative">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -inset-6 rounded-3xl bg-[radial-gradient(ellipse_at_center,rgba(6,182,212,0.18),rgba(16,185,129,0.06)_48%,transparent_72%)]"
+            className="pointer-events-none absolute -inset-6 rounded-3xl bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.06),transparent_70%)]"
           />
           <div className="relative z-10">
             {currentEpisode ? (
@@ -263,17 +265,17 @@ export function WatchPage() {
                 onNextEpisode={() => nextEpisode && goToEpisode(nextEpisode.slug)}
               />
             ) : (
-              <div className="flex aspect-video w-full items-center justify-center rounded-lg border border-cyan-400/15 bg-[#0D1420] text-sm text-neutral-400">
-                Phim hiện chưa có link phát.
+              <div className="flex aspect-video w-full items-center justify-center rounded-lg border border-white/10 bg-[#11131A] text-sm text-neutral-400">
+                {t.watch.noPlayLink}
               </div>
             )}
           </div>
         </div>
 
         {/* Prev / Next bar */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-cyan-400/15 bg-[#0D1420] px-4 py-3">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#11131A] px-4 py-3">
           <div className="text-xs sm:text-sm text-neutral-300">
-            Đang phát:{' '}
+            {t.watch.nowPlaying}{' '}
             <strong className="text-white">
               {currentEpisode?.name || 'N/A'}
             </strong>
@@ -287,27 +289,27 @@ export function WatchPage() {
               type="button"
               disabled={!prevEpisode}
               onClick={() => prevEpisode && goToEpisode(prevEpisode.slug)}
-              className="inline-flex items-center gap-1 rounded-md bg-white/10 px-3 py-1.5 text-xs sm:text-sm font-semibold text-white disabled:opacity-35 hover:bg-white/20 cursor-pointer disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-3 py-1.5 text-xs sm:text-sm font-semibold text-white disabled:opacity-35 hover:bg-white/20 cursor-pointer disabled:cursor-not-allowed"
             >
               <ChevronLeft className="h-4 w-4" />
-              <span>Tập trước</span>
+              <span>{t.watch.prevEp}</span>
             </button>
 
             <button
               type="button"
               disabled={!nextEpisode}
               onClick={() => nextEpisode && goToEpisode(nextEpisode.slug)}
-              className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 px-3.5 py-1.5 text-xs sm:text-sm font-bold text-slate-950 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1 rounded-lg bg-white px-3.5 py-1.5 text-xs sm:text-sm font-bold text-black disabled:opacity-35 hover:bg-neutral-200 cursor-pointer disabled:cursor-not-allowed"
             >
-              <span>Tập sau</span>
+              <span>{t.watch.nextEp}</span>
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
         </div>
 
         {/* Episode Picker */}
-        <section className="mt-6 rounded-2xl border border-cyan-400/15 bg-[#0D1420] p-4 sm:p-6">
-          <h2 className="mb-4 text-lg font-bold text-white">Danh sách tập</h2>
+        <section className="mt-6 rounded-xl border border-white/10 bg-[#11131A] p-4 sm:p-6">
+          <h2 className="mb-4 text-lg font-bold text-white">{t.watch.episodesTitle}</h2>
           <EpisodePicker
             servers={servers}
             activeServerIndex={activeServerIndex}
@@ -339,8 +341,10 @@ export function WatchPage() {
 
         {/* Synopsis */}
         {movie.content && (
-          <section className="mt-6 rounded-xl border border-white/10 bg-[#181818] p-4 sm:p-6">
-            <h2 className="mb-2 text-base font-bold text-white">Nội dung phim</h2>
+          <section className="mt-6 rounded-xl border border-white/10 bg-[#11131A] p-4 sm:p-6">
+            <h2 className="mb-2 text-base font-bold text-white">
+              {lang === 'en' ? 'Synopsis' : 'Nội dung phim'}
+            </h2>
             <p className="text-sm leading-relaxed text-neutral-300">{movie.content}</p>
           </section>
         )}
@@ -348,7 +352,10 @@ export function WatchPage() {
 
       {related.length > 0 && (
         <div className="mt-8">
-          <MovieRow title="Có thể bạn cũng thích" movies={related} />
+          <MovieRow
+            title={lang === 'en' ? 'You May Also Like' : 'Có thể bạn cũng thích'}
+            movies={related}
+          />
         </div>
       )}
     </main>

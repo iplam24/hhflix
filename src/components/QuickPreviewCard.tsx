@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { Check, ChevronDown, Play, Plus, Volume2, VolumeX } from 'lucide-react';
 import { useHoverPreview } from '../context/HoverPreviewContext';
+import { useLanguage } from '../context/LanguageContext';
 import { useMovieModal } from '../context/ModalContext';
 import { useMyList } from '../hooks/useMyList';
 import { useWatchHistory } from '../hooks/useWatchHistory';
@@ -26,6 +27,7 @@ export function QuickPreviewCard() {
   const { openMovieModal } = useMovieModal();
   const { isInMyList, toggleMyList } = useMyList();
   const { getProgress } = useWatchHistory();
+  const { t } = useLanguage();
   const navigate = useNavigate();
 
   const [detail, setDetail] = useState<MovieDetail | null>(null);
@@ -122,7 +124,7 @@ export function QuickPreviewCard() {
   return createPortal(
     <div
       role="dialog"
-      aria-label={`Xem nhanh ${movie.name}`}
+      aria-label={`${t.card.quickViewPrefix} ${movie.name}`}
       style={{
         position: 'fixed',
         top: clampedTop,
@@ -133,14 +135,14 @@ export function QuickPreviewCard() {
       }}
       onMouseEnter={keepPreviewOpen}
       onMouseLeave={cancelScheduledPreview}
-      className={`overflow-hidden rounded-2xl bg-[#0B1320]/96 text-white backdrop-blur-xl ring-1 ring-cyan-400/25 shadow-[0_24px_64px_rgba(0,0,0,0.88),0_0_32px_rgba(6,182,212,0.14)] select-none ${
+      className={`overflow-hidden rounded-xl bg-[#12151E]/98 text-white backdrop-blur-xl ring-1 ring-white/15 shadow-[0_24px_64px_rgba(0,0,0,0.92)] select-none ${
         isExiting ? 'animate-previewOut' : 'animate-previewIn'
       }`}
     >
       {/* Top 16:9 Backdrop + Lazy HLS Preview */}
       <div
         onClick={handleOpenModal}
-        className="relative aspect-video w-full cursor-pointer overflow-hidden bg-[#070B12]"
+        className="relative aspect-video w-full cursor-pointer overflow-hidden bg-[#090A0F]"
       >
         {backdropUrl && (
           <img
@@ -158,18 +160,18 @@ export function QuickPreviewCard() {
           onReady={() => setVideoReady(true)}
         />
 
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B1320] via-transparent to-black/35" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#12151E] via-transparent to-black/35" />
 
         {/* Top-left Preview Badge */}
         <div className="pointer-events-none absolute top-2.5 left-3 flex items-center gap-1.5">
           {videoReady ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/35 bg-[#070B12]/75 px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider text-cyan-200 backdrop-blur-md">
+            <span className="inline-flex items-center gap-1.5 rounded border border-white/15 bg-black/70 px-2 py-0.5 text-[10px] font-bold tracking-wider text-neutral-100 backdrop-blur-md">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulseDot" />
               PREVIEW
             </span>
           ) : (
             movie.quality && (
-              <span className="rounded-md bg-gradient-to-r from-emerald-500 to-cyan-500 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-950 shadow">
+              <span className="rounded border border-white/15 bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">
                 {movie.quality}
               </span>
             )
@@ -183,15 +185,15 @@ export function QuickPreviewCard() {
             e.stopPropagation();
             setMuted((prev) => !prev);
           }}
-          aria-label={muted ? 'Bật tiếng preview' : 'Tắt tiếng preview'}
-          className="absolute right-3 bottom-3 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-cyan-400/35 bg-[#070B12]/70 text-cyan-100 backdrop-blur-md transition-transform duration-200 hover:scale-105 hover:border-emerald-400 hover:bg-[#0B1320] cursor-pointer"
+          aria-label={muted ? t.hero.unmutePreview : t.hero.mutePreview}
+          className="absolute right-3 bottom-3 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-black/65 text-neutral-200 backdrop-blur-md transition-colors duration-200 hover:border-white hover:text-white cursor-pointer"
         >
           {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4 text-emerald-400" />}
         </button>
 
         {/* Bottom-left Title Overlay */}
         <div className="pointer-events-none absolute right-14 bottom-2.5 left-3">
-          <h4 className="line-clamp-1 text-sm font-black tracking-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">
+          <h4 className="line-clamp-1 text-sm font-extrabold tracking-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">
             {movie.name}
           </h4>
         </div>
@@ -204,9 +206,13 @@ export function QuickPreviewCard() {
             <button
               type="button"
               onClick={handlePlay}
-              aria-label="Phát ngay"
-              title={progress?.episodeName ? `Tiếp tục ${progress.episodeName}` : 'Xem ngay'}
-              className="btn-sheen flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 shadow-[0_0_18px_rgba(16,185,129,0.35)] transition-transform duration-200 hover:scale-105 cursor-pointer"
+              aria-label={t.card.playAria}
+              title={
+                progress?.episodeName
+                  ? `${t.hero.continuePrefix} ${progress.episodeName}`
+                  : t.card.watchNow
+              }
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-black shadow transition-colors duration-200 hover:bg-neutral-200 cursor-pointer"
             >
               <Play className="h-4 w-4 fill-current translate-x-[1px]" />
             </button>
@@ -214,12 +220,12 @@ export function QuickPreviewCard() {
             <button
               type="button"
               onClick={() => toggleMyList(movie)}
-              aria-label={saved ? 'Xóa khỏi danh sách' : 'Thêm vào danh sách'}
-              title={saved ? 'Đã lưu' : 'Thêm vào Danh sách'}
-              className={`flex h-9 w-9 items-center justify-center rounded-full border transition-all duration-200 hover:scale-105 cursor-pointer ${
+              aria-label={saved ? t.card.removeList : t.card.addList}
+              title={saved ? t.card.savedTitle : t.card.addTitle}
+              className={`flex h-9 w-9 items-center justify-center rounded-full border transition-colors duration-200 cursor-pointer ${
                 saved
-                  ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-300'
-                  : 'border-cyan-400/30 bg-white/5 text-neutral-200 hover:border-cyan-300 hover:bg-cyan-500/15'
+                  ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300'
+                  : 'border-white/25 bg-white/5 text-neutral-200 hover:border-white hover:bg-white/10'
               }`}
             >
               {saved ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
@@ -229,9 +235,9 @@ export function QuickPreviewCard() {
           <button
             type="button"
             onClick={handleOpenModal}
-            aria-label="Chi tiết phim"
-            title="Chi tiết & Chọn tập"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-cyan-400/30 bg-white/5 text-neutral-200 transition-all duration-200 hover:scale-105 hover:border-cyan-300 hover:bg-cyan-500/15 cursor-pointer"
+            aria-label={t.card.details}
+            title={t.card.moreDetails}
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/25 bg-white/5 text-neutral-200 transition-colors duration-200 hover:border-white hover:bg-white/10 cursor-pointer"
           >
             <ChevronDown className="h-4 w-4" />
           </button>
@@ -240,18 +246,16 @@ export function QuickPreviewCard() {
         {/* Metadata Chips */}
         <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-neutral-300">
           {tmdbScore > 0 ? (
-            <span className="text-emerald-400">
-              ★ {tmdbScore.toFixed(1)} TMDB
-            </span>
+            <span className="text-emerald-400">★ {tmdbScore.toFixed(1)} TMDB</span>
           ) : (
-            <span className="text-emerald-400">Mới cập nhật</span>
+            <span className="text-neutral-200">{t.card.newUpdate}</span>
           )}
           {movie.year ? <span>{movie.year}</span> : null}
           {movie.episode_current ? (
-            <span className="text-cyan-200">{movie.episode_current}</span>
+            <span className="text-neutral-200">{movie.episode_current}</span>
           ) : null}
           {movie.quality ? (
-            <span className="rounded border border-cyan-400/35 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-bold uppercase text-cyan-200">
+            <span className="rounded border border-white/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-neutral-200">
               {movie.quality}
             </span>
           ) : null}
@@ -259,10 +263,10 @@ export function QuickPreviewCard() {
 
         {/* Genre Dots */}
         {categories.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-neutral-300">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-neutral-400">
             {categories.map((cat, idx) => (
               <span key={cat.slug} className="inline-flex items-center gap-1.5">
-                {idx > 0 && <span className="text-cyan-500/60">•</span>}
+                {idx > 0 && <span className="text-neutral-600">•</span>}
                 <span>{cat.name}</span>
               </span>
             ))}
@@ -272,7 +276,8 @@ export function QuickPreviewCard() {
         {/* 2-line Synopsis */}
         {synopsis ? (
           <p className="line-clamp-2 text-xs leading-relaxed text-neutral-400">{synopsis}</p>
-        ) : movie.origin_name ? (
+        ) : movie.origin_name &&
+          movie.origin_name.trim().toLowerCase() !== movie.name.trim().toLowerCase() ? (
           <p className="line-clamp-1 text-xs text-neutral-400">{movie.origin_name}</p>
         ) : null}
       </div>

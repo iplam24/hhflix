@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, Play, Plus } from 'lucide-react';
 import { EpisodePicker } from '../components/EpisodePicker';
 import { MovieRow } from '../components/MovieRow';
+import { useLanguage } from '../context/LanguageContext';
 import { useMyList } from '../hooks/useMyList';
 import { useWatchHistory } from '../hooks/useWatchHistory';
 import { fetchDonghuaList, fetchMovieDetail } from '../services/kkphim';
@@ -20,6 +21,7 @@ export function MovieDetailPage() {
 
   const { isInMyList, toggleMyList } = useMyList();
   const { getProgress } = useWatchHistory();
+  const { t } = useLanguage();
 
   useEffect(() => {
     if (!slug) return;
@@ -63,8 +65,8 @@ export function MovieDetailPage() {
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-[#070B12] pt-20">
-        <div className="h-[52vh] w-full animate-pulse bg-[#0E1726]" />
+      <main className="min-h-screen bg-[#090A0F] pt-20">
+        <div className="h-[52vh] w-full skeleton-shimmer" />
       </main>
     );
   }
@@ -72,13 +74,13 @@ export function MovieDetailPage() {
   if (error || !movie) {
     return (
       <main className="mx-auto flex min-h-screen max-w-3xl flex-col items-center justify-center px-4 text-center">
-        <p className="text-lg font-bold text-red-400">{error || 'Không tìm thấy phim'}</p>
+        <p className="text-lg font-bold text-red-400">{error || t.detail.notFound}</p>
         <Link
           to="/"
-          className="mt-4 inline-flex items-center gap-2 rounded-md bg-white px-4 py-2 text-sm font-bold text-black"
+          className="mt-4 inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-bold text-black"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span>Về trang chủ</span>
+          <span>{t.detail.backHomeBtn}</span>
         </Link>
       </main>
     );
@@ -100,7 +102,7 @@ export function MovieDetailPage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#070B12] pb-10">
+    <main className="min-h-screen bg-[#090A0F] pb-10">
       {/* Cinematic Backdrop */}
       <div className="relative min-h-[58vh] w-full overflow-hidden pt-20 pb-10">
         {backdropUrl && (
@@ -110,8 +112,8 @@ export function MovieDetailPage() {
             className="absolute inset-0 h-full w-full object-cover opacity-45"
           />
         )}
-        <div className="absolute inset-0 bg-gradient-to-r from-[#070B12] via-[#070B12]/85 to-[#070B12]/40" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#070B12] via-transparent to-black/60" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#090A0F] via-[#090A0F]/85 to-[#090A0F]/40" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#090A0F] via-transparent to-black/60" />
 
         <div className="relative z-10 mx-auto max-w-[1600px] px-4 sm:px-8 lg:px-12">
           <Link
@@ -119,7 +121,7 @@ export function MovieDetailPage() {
             className="mb-6 inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-neutral-300 hover:text-white"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>Quay lại trang chủ</span>
+            <span>{t.detail.backHome}</span>
           </Link>
 
           <div className="flex flex-col gap-6 md:flex-row md:items-end">
@@ -148,7 +150,7 @@ export function MovieDetailPage() {
                   </span>
                 )}
                 {movie.episode_current && (
-                  <span className="rounded-md bg-gradient-to-r from-emerald-500 to-cyan-500 px-2 py-0.5 text-xs font-extrabold text-slate-950">
+                  <span className="rounded bg-white/15 px-2 py-0.5 text-xs font-semibold text-white">
                     {movie.episode_current}
                   </span>
                 )}
@@ -157,7 +159,7 @@ export function MovieDetailPage() {
               </div>
 
               <p className="text-sm sm:text-base leading-relaxed text-neutral-200">
-                {movie.content || 'Chưa có nội dung mô tả.'}
+                {movie.content || t.detail.noDescription}
               </p>
 
               {movie.category && movie.category.length > 0 && (
@@ -181,23 +183,23 @@ export function MovieDetailPage() {
                   className="inline-flex items-center gap-2 rounded-md bg-white px-6 py-3 text-sm sm:text-base font-bold text-black hover:bg-neutral-200 transition cursor-pointer"
                 >
                   <Play className="h-5 w-5 fill-current" />
-                  <span>{progress ? `Xem tiếp (${progress.episodeName})` : 'Phát ngay'}</span>
+                  <span>{progress ? `${t.hero.continuePrefix} (${progress.episodeName})` : t.hero.playNow}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => toggleMyList(movie)}
-                  className="inline-flex items-center gap-2 rounded-md border border-white/40 bg-black/50 px-5 py-3 text-sm font-semibold text-white hover:border-white cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-black/50 px-5 py-3 text-sm font-semibold text-white hover:border-white cursor-pointer"
                 >
                   {saved ? (
                     <>
                       <Check className="h-5 w-5 text-emerald-400" />
-                      <span>Đã trong danh sách</span>
+                      <span>{t.modal.saved}</span>
                     </>
                   ) : (
                     <>
                       <Plus className="h-5 w-5" />
-                      <span>Danh sách của tôi</span>
+                      <span>{t.nav.myListFull}</span>
                     </>
                   )}
                 </button>
@@ -209,8 +211,8 @@ export function MovieDetailPage() {
 
       {/* Episodes */}
       <section className="mx-auto max-w-[1600px] px-4 py-8 sm:px-8 lg:px-12">
-        <h2 className="mb-4 text-xl font-bold text-white">Chọn tập phim</h2>
-        <div className="rounded-xl border border-white/10 bg-[#181818] p-4 sm:p-6">
+        <h2 className="mb-4 text-xl font-bold text-white">{t.detail.episodesTitle}</h2>
+        <div className="rounded-xl border border-white/10 bg-[#11131A] p-4 sm:p-6">
           <EpisodePicker
             servers={servers}
             activeServerIndex={progress?.serverIndex ?? 0}
