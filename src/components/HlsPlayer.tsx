@@ -1162,17 +1162,6 @@ export function HlsPlayer({
               </div>
             )}
 
-            {/* Floating Skip Intro (+85s) */}
-            {currentTime < 150 && duration > 180 && !errorMsg && nextCountdown === null && (
-              <button
-                type="button"
-                onClick={() => seekBy(85, '+85s')}
-                className="absolute bottom-14 sm:bottom-20 right-2.5 sm:right-5 z-20 inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-black/80 px-2.5 py-1 sm:px-3.5 sm:py-2 text-[11px] sm:text-sm font-bold text-white shadow-xl backdrop-blur-md transition hover:bg-white hover:text-black cursor-pointer animate-fadeIn"
-              >
-                <FastForward className="h-3.5 w-3.5" />
-                <span>{t.player.skipIntro85}</span>
-              </button>
-            )}
 
             {/* Animated center action feedback HUD */}
             {hudFeedback && (
@@ -1350,15 +1339,6 @@ export function HlsPlayer({
                     <RotateCw className="h-5 w-5" />
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => seekBy(90, '+90s')}
-                    title={t.player.skip90Title}
-                    className="hidden sm:inline-flex items-center gap-1 rounded bg-white/10 px-2 py-0.5 text-[11px] font-bold text-neutral-200 hover:bg-white/20 hover:text-white transition cursor-pointer"
-                  >
-                    <FastForward className="h-3 w-3" />
-                    <span>{t.player.skip90Short}</span>
-                  </button>
 
                   <div className="flex shrink-0 items-center gap-1.5">
                     <button
