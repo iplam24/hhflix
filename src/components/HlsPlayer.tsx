@@ -110,6 +110,34 @@ export function HlsPlayer({
     null
   );
   const suppressClickUntilRef = useRef(0);
+  const orientationLockedRef = useRef(false);
+
+  const lockLandscapeOrientation = useCallback(async () => {
+    const isMobileLike =
+      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
+      window.innerWidth <= 1024;
+    if (!isMobileLike) return;
+    const orientation = window.screen?.orientation as
+      | (ScreenOrientation & { lock?: (mode: 'landscape') => Promise<void> })
+      | undefined;
+    if (!orientation || typeof orientation.lock !== 'function') return;
+    try {
+      await orientation.lock('landscape');
+      orientationLockedRef.current = true;
+    } catch {
+      // Ignore browsers/OS that disallow programmatic orientation lock
+    }
+  }, []);
+
+  const unlockOrientation = useCallback(() => {
+    if (!orientationLockedRef.current) return;
+    orientationLockedRef.current = false;
+    try {
+      window.screen?.orientation?.unlock?.();
+    } catch {
+      // Ignore unlock errors
+    }
+  }, []);
 
   const [mode, setMode] = useState<'hls' | 'embed'>(m3u8Url ? 'hls' : 'embed');
   const [playing, setPlaying] = useState(false);
@@ -309,12 +337,46 @@ export function HlsPlayer({
   }, [settingsOpen]);
 
   useEffect(() => {
-    const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
     };
+    const video = videoRef.current as
+      | (HTMLVideoElement & { webkitDisplayingFullscreen?: boolean })
+      | null;
+
+    const onFsChange = () => {
+      const fsEl = document.fullscreenElement || doc.webkitFullscreenElement || null;
+      const active = Boolean(fsEl);
+      setIsFullscreen(active);
+      if (active && fsEl === containerRef.current) {
+        void lockLandscapeOrientation();
+      } else if (!active) {
+        unlockOrientation();
+      }
+    };
+
+    const onWebkitBegin = () => {
+      setIsFullscreen(true);
+    };
+
+    const onWebkitEnd = () => {
+      setIsFullscreen(false);
+      unlockOrientation();
+    };
+
     document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
-  }, []);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+    video?.addEventListener('webkitbeginfullscreen', onWebkitBegin);
+    video?.addEventListener('webkitendfullscreen', onWebkitEnd);
+
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange);
+      video?.removeEventListener('webkitbeginfullscreen', onWebkitBegin);
+      video?.removeEventListener('webkitendfullscreen', onWebkitEnd);
+      unlockOrientation();
+    };
+  }, [lockLandscapeOrientation, unlockOrientation, mode, m3u8Url]);
 
   const triggerHud = useCallback(
     (kind: 'play' | 'pause' | 'back' | 'forward', label?: string) => {
@@ -403,15 +465,79 @@ export function HlsPlayer({
     setMuted(video.muted);
   }, []);
 
-  const toggleFullscreen = useCallback(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    if (!document.fullscreenElement) {
-      el.requestFullscreen().catch(() => {});
+  const toggleFullscreen = useCallback(async () => {
+    const el = containerRef.current as
+      | (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> | void })
+      | null;
+    const video = videoRef.current as
+      | (HTMLVideoElement & {
+          webkitEnterFullscreen?: () => void;
+          webkitExitFullscreen?: () => void;
+          webkitDisplayingFullscreen?: boolean;
+        })
+      | null;
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+
+    const fsEl = document.fullscreenElement || doc.webkitFullscreenElement || null;
+    const videoFs = Boolean(video?.webkitDisplayingFullscreen);
+
+    if (!fsEl && !videoFs) {
+      if (!el) return;
+      try {
+        if (typeof el.requestFullscreen === 'function') {
+          await el.requestFullscreen();
+          await lockLandscapeOrientation();
+          return;
+        }
+      } catch {
+        // Fall through to webkit fullscreen fallbacks
+      }
+      try {
+        if (typeof el.webkitRequestFullscreen === 'function') {
+          await el.webkitRequestFullscreen();
+          await lockLandscapeOrientation();
+          return;
+        }
+      } catch {
+        // Fall through to iOS video native fullscreen
+      }
+      if (video && typeof video.webkitEnterFullscreen === 'function') {
+        try {
+          video.webkitEnterFullscreen();
+        } catch {
+          // Ignore fullscreen rejection
+        }
+      }
     } else {
-      document.exitFullscreen().catch(() => {});
+      unlockOrientation();
+      try {
+        if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+          await document.exitFullscreen();
+          return;
+        }
+      } catch {
+        // Fall through
+      }
+      try {
+        if (doc.webkitFullscreenElement && typeof doc.webkitExitFullscreen === 'function') {
+          await doc.webkitExitFullscreen();
+          return;
+        }
+      } catch {
+        // Fall through
+      }
+      if (video && videoFs && typeof video.webkitExitFullscreen === 'function') {
+        try {
+          video.webkitExitFullscreen();
+        } catch {
+          // Ignore exit rejection
+        }
+      }
     }
-  }, []);
+  }, [lockLandscapeOrientation, unlockOrientation]);
 
   // Keyboard shortcuts when in HLS mode
   useEffect(() => {
