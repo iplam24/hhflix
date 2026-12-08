@@ -945,7 +945,7 @@ export function HlsPlayer({
               <button
                 type="button"
                 onClick={() => seekBy(85, '+85s')}
-                className="absolute bottom-16 sm:bottom-20 right-3 sm:right-5 z-20 inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-black/80 px-3.5 py-2 text-xs sm:text-sm font-bold text-white shadow-xl backdrop-blur-md transition hover:bg-white hover:text-black cursor-pointer animate-fadeIn"
+                className="absolute bottom-14 sm:bottom-20 right-2.5 sm:right-5 z-20 inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-black/80 px-2.5 py-1 sm:px-3.5 sm:py-2 text-[11px] sm:text-sm font-bold text-white shadow-xl backdrop-blur-md transition hover:bg-white hover:text-black cursor-pointer animate-fadeIn"
               >
                 <FastForward className="h-3.5 w-3.5" />
                 <span>{t.player.skipIntro85}</span>
@@ -1041,12 +1041,12 @@ export function HlsPlayer({
 
             {/* Player Control Bar */}
             <div
-              className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-3 sm:px-5 pt-10 pb-3 transition-opacity duration-300 ${
+              className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-2.5 sm:px-5 pt-8 sm:pt-10 pb-2 sm:pb-3 transition-opacity duration-300 ${
                 controlsVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
               }`}
             >
               {/* Seek timeline */}
-              <div className="group/bar relative mb-3 flex h-4 items-center">
+              <div className="group/bar relative mb-1.5 sm:mb-3 flex h-4 items-center">
                 <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-white/25 transition-all group-hover/bar:h-2">
                   <div
                     className="absolute inset-y-0 left-0 bg-white/35"
@@ -1078,12 +1078,12 @@ export function HlsPlayer({
               </div>
 
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 sm:gap-3.5">
+                <div className="min-w-0 flex items-center gap-2 sm:gap-3.5">
                   <button
                     type="button"
                     onClick={togglePlay}
                     title={playing ? t.player.pauseTitle : t.player.playTitle}
-                    className="text-white hover:text-neutral-300 transition cursor-pointer"
+                    className="shrink-0 text-white hover:text-neutral-300 transition cursor-pointer"
                   >
                     {playing ? (
                       <Pause className="h-5 w-5 sm:h-6 sm:w-6 fill-current" />
@@ -1096,7 +1096,7 @@ export function HlsPlayer({
                     type="button"
                     onClick={() => seekBy(-10)}
                     title={t.player.back10Title}
-                    className="text-neutral-200 hover:text-white transition cursor-pointer"
+                    className="hidden sm:inline-flex shrink-0 text-neutral-200 hover:text-white transition cursor-pointer"
                   >
                     <RotateCcw className="h-5 w-5" />
                   </button>
@@ -1105,7 +1105,7 @@ export function HlsPlayer({
                     type="button"
                     onClick={() => seekBy(10)}
                     title={t.player.forward10Title}
-                    className="text-neutral-200 hover:text-white transition cursor-pointer"
+                    className="hidden sm:inline-flex shrink-0 text-neutral-200 hover:text-white transition cursor-pointer"
                   >
                     <RotateCw className="h-5 w-5" />
                   </button>
@@ -1120,12 +1120,12 @@ export function HlsPlayer({
                     <span>{t.player.skip90Short}</span>
                   </button>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex shrink-0 items-center gap-1.5">
                     <button
                       type="button"
                       onClick={toggleMute}
                       title={t.player.muteTitle}
-                      className="text-neutral-200 hover:text-white transition cursor-pointer"
+                      className="shrink-0 text-neutral-200 hover:text-white transition cursor-pointer"
                     >
                       {muted || volume === 0 ? (
                         <VolumeX className="h-5 w-5" />
@@ -1153,12 +1153,12 @@ export function HlsPlayer({
                     />
                   </div>
 
-                  <span className="text-xs font-medium tabular-nums text-neutral-300">
+                  <span className="whitespace-nowrap text-[11px] sm:text-xs font-medium tabular-nums text-neutral-300">
                     {formatTime(currentTime)} / {formatTime(duration)}
                   </span>
                 </div>
 
-                <div className="relative flex items-center gap-1.5 sm:gap-2.5">
+                <div className="flex shrink-0 items-center gap-1 sm:gap-2.5">
                   <span className="hidden xl:inline-block max-w-[220px] truncate text-xs font-medium text-neutral-300">
                     {title}
                   </span>
@@ -1167,7 +1167,7 @@ export function HlsPlayer({
                     type="button"
                     onClick={cyclePictureMode}
                     title={`${t.player.pictureModePrefix} ${activePictureLabel} ${t.player.clickToSwitch}`}
-                    className={`rounded-md px-2 py-0.5 text-[11px] font-bold tracking-wide transition cursor-pointer ${
+                    className={`hidden sm:inline-flex rounded-md px-2 py-0.5 text-[11px] font-bold tracking-wide transition cursor-pointer ${
                       pictureMode === 'original'
                         ? 'bg-white/10 text-neutral-300 hover:bg-white/20'
                         : 'bg-white text-black hover:bg-neutral-200'
@@ -1196,7 +1196,9 @@ export function HlsPlayer({
                       onClick={onToggleLightsOut}
                       title={lightsOut ? t.player.lightsOn : t.player.lightsOut}
                       aria-label={lightsOut ? t.player.lightsOn : t.player.lightsOut}
-                      className={`inline-flex items-center justify-center rounded p-1 transition cursor-pointer ${
+                      className={`${
+                        lightsOut ? 'inline-flex' : 'hidden sm:inline-flex'
+                      } shrink-0 items-center justify-center rounded p-1 transition cursor-pointer ${
                         lightsOut
                           ? 'bg-amber-400/20 text-amber-300 hover:bg-amber-400/30'
                           : 'text-neutral-200 hover:bg-white/15 hover:text-white'
@@ -1215,7 +1217,9 @@ export function HlsPlayer({
                     onClick={() => setSettingsOpen((v) => !v)}
                     title={t.player.sleepTimer}
                     aria-label={t.player.sleepTimer}
-                    className={`inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                    className={`${
+                      sleepMode !== 'off' ? 'inline-flex' : 'hidden sm:inline-flex'
+                    } shrink-0 items-center gap-1 rounded px-1.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
                       sleepMode !== 'off'
                         ? 'bg-sky-400/20 text-sky-300 hover:bg-sky-400/30'
                         : 'text-neutral-300 hover:bg-white/15 hover:text-white'
@@ -1237,7 +1241,7 @@ export function HlsPlayer({
                     type="button"
                     onClick={() => setSettingsOpen((v) => !v)}
                     title={t.player.settingsTitle}
-                    className="inline-flex items-center gap-1.5 rounded px-2 py-1 text-xs font-semibold text-neutral-200 hover:bg-white/15 cursor-pointer"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded p-1.5 sm:px-2 sm:py-1 text-xs font-semibold text-neutral-200 hover:bg-white/15 cursor-pointer"
                   >
                     <Settings className="h-4 w-4" />
                     <span className="hidden sm:inline">
@@ -1251,7 +1255,7 @@ export function HlsPlayer({
                       type="button"
                       onClick={handlePip}
                       title={t.player.pipTitle}
-                      className="hidden sm:inline-flex text-neutral-200 hover:text-white cursor-pointer"
+                      className="hidden sm:inline-flex shrink-0 text-neutral-200 hover:text-white cursor-pointer"
                     >
                       <PictureInPicture2 className="h-5 w-5" />
                     </button>
@@ -1261,7 +1265,7 @@ export function HlsPlayer({
                     type="button"
                     onClick={toggleFullscreen}
                     title={t.player.fullscreenTitle}
-                    className="text-neutral-200 hover:text-white cursor-pointer"
+                    className="inline-flex shrink-0 p-1 text-neutral-200 hover:text-white cursor-pointer"
                   >
                     {isFullscreen ? (
                       <Minimize className="h-5 w-5" />
@@ -1269,9 +1273,12 @@ export function HlsPlayer({
                       <Maximize className="h-5 w-5" />
                     )}
                   </button>
+                </div>
+              </div>
+            </div>
 
-                  {settingsOpen && (
-                    <div className="absolute right-0 bottom-10 z-40 max-h-[70vh] w-64 overflow-y-auto rounded-xl border border-white/15 bg-[#12151E]/96 p-3.5 shadow-2xl backdrop-blur-xl">
+            {settingsOpen && (
+              <div className="absolute right-2 sm:right-4 bottom-12 sm:bottom-14 z-40 max-h-[calc(100%-3.5rem)] w-60 sm:w-64 overflow-y-auto overscroll-contain rounded-xl border border-white/15 bg-[#12151E]/96 p-3 sm:p-3.5 shadow-2xl backdrop-blur-xl">
                       <div className="mb-3">
                         <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-neutral-400">
                           {t.player.resolution}
@@ -1402,9 +1409,6 @@ export function HlsPlayer({
                       </div>
                     </div>
                   )}
-                </div>
-              </div>
-            </div>
           </>
         )}
       </div>
