@@ -45,7 +45,7 @@ export function WatchPage() {
   const latestTimeRef = useRef(0);
 
   const { isInMyList, toggleMyList } = useMyList();
-  const { getProgress, saveProgress, getWatchedEpisodes } = useWatchHistory();
+  const { getProgress, saveProgress, getWatchedEpisodes, recordWatchTime } = useWatchHistory();
   const { t, lang } = useLanguage();
 
   useEffect(() => {
@@ -376,6 +376,7 @@ export function WatchPage() {
                 onToggleLightsOut={() => setLightsOut((v) => !v)}
                 onShareTimestamp={handleShareTimestamp}
                 onProgress={handleProgress}
+                onWatchTick={(delta) => recordWatchTime(delta, movie)}
                 onNextEpisode={() => nextEpisode && goToEpisode(nextEpisode.slug)}
               />
             ) : (

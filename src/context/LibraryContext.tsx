@@ -7,7 +7,15 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { MovieItem, SavedMovie, WatchProgress } from '../types/movie';
+import type { MovieDetail, MovieItem, SavedMovie, WatchProgress } from '../types/movie';
+import {
+  WATCH_STATS_KEY,
+  accumulateWatchTime,
+  createEmptyWatchStats,
+  readWatchStats,
+  writeWatchStats,
+  type WatchStatsData,
+} from '../utils/watchStats';
 
 const MY_LIST_KEY = 'hhflix_my_list';
 const HISTORY_KEY = 'hhflix_watch_history';
@@ -88,6 +96,24 @@ interface LibraryContextValue {
   clearHistory: () => void;
   markEpisodeWatched: (movieSlug: string, episodeSlug: string) => void;
   getWatchedEpisodes: (movieSlug: string) => Set<string>;
+  watchStats: WatchStatsData;
+  recordWatchTime: (
+    deltaSeconds: number,
+    movie: Pick<
+      MovieDetail,
+      | 'slug'
+      | 'name'
+      | 'origin_name'
+      | 'thumb_url'
+      | 'poster_url'
+      | 'type'
+      | 'episode_total'
+      | 'category'
+      | 'country'
+    >
+  ) => void;
+  clearWatchStats: () => void;
+  totalWatchedEpisodes: number;
 }
 
 const LibraryContext = createContext<LibraryContextValue | null>(null);
@@ -98,6 +124,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     readStorage<WatchProgress>(HISTORY_KEY)
   );
   const [watchedMap, setWatchedMap] = useState<WatchedMap>(() => readWatchedMap());
+  const [watchStats, setWatchStats] = useState<WatchStatsData>(() => readWatchStats());
 
   // Sync only across external tabs via a single window listener
   useEffect(() => {
@@ -105,6 +132,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       if (e.key === MY_LIST_KEY) setMyList(readStorage<SavedMovie>(MY_LIST_KEY));
       else if (e.key === HISTORY_KEY) setHistory(readStorage<WatchProgress>(HISTORY_KEY));
       else if (e.key === WATCHED_EPISODES_KEY) setWatchedMap(readWatchedMap());
+      else if (e.key === WATCH_STATS_KEY) setWatchStats(readWatchStats());
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
@@ -219,6 +247,44 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     setWatchedMap({});
   }, []);
 
+  const recordWatchTime = useCallback(
+    (
+      deltaSeconds: number,
+      movie: Pick<
+        MovieDetail,
+        | 'slug'
+        | 'name'
+        | 'origin_name'
+        | 'thumb_url'
+        | 'poster_url'
+        | 'type'
+        | 'episode_total'
+        | 'category'
+        | 'country'
+      >
+    ) => {
+      setWatchStats((prev) => {
+        const next = accumulateWatchTime(prev, deltaSeconds, movie);
+        if (next !== prev) {
+          writeWatchStats(next);
+        }
+        return next;
+      });
+    },
+    []
+  );
+
+  const clearWatchStats = useCallback(() => {
+    const empty = createEmptyWatchStats();
+    writeWatchStats(empty);
+    setWatchStats(empty);
+  }, []);
+
+  const totalWatchedEpisodes = useMemo(
+    () => Object.values(watchedMap).reduce((sum, eps) => sum + eps.length, 0),
+    [watchedMap]
+  );
+
   const value = useMemo<LibraryContextValue>(
     () => ({
       myList,
@@ -232,6 +298,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       clearHistory,
       markEpisodeWatched,
       getWatchedEpisodes,
+      watchStats,
+      recordWatchTime,
+      clearWatchStats,
+      totalWatchedEpisodes,
     }),
     [
       myList,
@@ -245,6 +315,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       clearHistory,
       markEpisodeWatched,
       getWatchedEpisodes,
+      watchStats,
+      recordWatchTime,
+      clearWatchStats,
+      totalWatchedEpisodes,
     ]
   );
 

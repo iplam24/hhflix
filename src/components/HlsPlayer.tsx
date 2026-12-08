@@ -40,6 +40,7 @@ interface HlsPlayerProps {
   onToggleLightsOut?: () => void;
   onShareTimestamp?: (seconds: number) => void;
   onProgress?: (currentTime: number, duration: number) => void;
+  onWatchTick?: (deltaSeconds: number) => void;
   onNextEpisode?: () => void;
 }
 
@@ -91,6 +92,7 @@ export function HlsPlayer({
   onToggleLightsOut,
   onShareTimestamp,
   onProgress,
+  onWatchTick,
   onNextEpisode,
 }: HlsPlayerProps) {
   const { isBlocked } = useSecurity();
@@ -108,6 +110,8 @@ export function HlsPlayer({
   const hasAppliedInitialSeekRef = useRef(false);
   const onProgressRef = useRef(onProgress);
   onProgressRef.current = onProgress;
+  const onWatchTickRef = useRef(onWatchTick);
+  onWatchTickRef.current = onWatchTick;
   const longPressTimerRef = useRef<number | null>(null);
   const singleTapTimerRef = useRef<number | null>(null);
   const touchStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
@@ -541,6 +545,29 @@ export function HlsPlayer({
     }, 1000);
     return () => window.clearInterval(id);
   }, [sleepMode]);
+
+  useEffect(() => {
+    if (isBlocked) return;
+
+    if (mode === 'hls') {
+      if (!playing || buffering) return;
+      const id = window.setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          onWatchTickRef.current?.(5);
+        }
+      }, 5000);
+      return () => window.clearInterval(id);
+    }
+
+    if (mode === 'embed' && embedUrl) {
+      const id = window.setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          onWatchTickRef.current?.(10);
+        }
+      }, 10000);
+      return () => window.clearInterval(id);
+    }
+  }, [mode, playing, buffering, isBlocked, embedUrl]);
 
   const selectSleepMode = (next: SleepMode) => {
     setSleepMode(next);

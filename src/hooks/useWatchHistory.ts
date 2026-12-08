@@ -9,6 +9,10 @@ export function useWatchHistory() {
     clearHistory,
     markEpisodeWatched,
     getWatchedEpisodes,
+    watchStats,
+    recordWatchTime,
+    clearWatchStats,
+    totalWatchedEpisodes,
   } = useLibrary();
   return {
     history,
@@ -18,5 +22,9 @@ export function useWatchHistory() {
     clearHistory,
     markEpisodeWatched,
     getWatchedEpisodes,
+    watchStats,
+    recordWatchTime,
+    clearWatchStats,
+    totalWatchedEpisodes,
   };
 }
