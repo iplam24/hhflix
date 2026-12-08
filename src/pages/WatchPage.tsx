@@ -256,16 +256,13 @@ export function WatchPage() {
   return (
     <main className="min-h-screen bg-[#090A0F] pt-20 pb-12">
       {loading && <BrandLoader variant="page-overlay" />}
-      {lightsOut &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            aria-hidden="true"
-            onClick={() => setLightsOut(false)}
-            className="fixed inset-0 z-[45] bg-black/92 cursor-pointer animate-fadeIn"
-          />,
-          document.body
-        )}
+      {lightsOut && (
+        <div
+          aria-hidden="true"
+          onClick={() => setLightsOut(false)}
+          className="fixed inset-0 z-[45] bg-black/92 cursor-pointer"
+        />
+      )}
       {shareToast &&
         typeof document !== 'undefined' &&
         createPortal(

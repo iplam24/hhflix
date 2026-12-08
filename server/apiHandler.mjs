@@ -31,6 +31,6 @@ export async function handleApiRequest(req, res) {
   webRes.headers.forEach((value, key) => {
     res.setHeader(key, value);
   });
-  const body = await webRes.text();
+  const body = Buffer.from(await webRes.arrayBuffer());
   res.end(body);
 }

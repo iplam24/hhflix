@@ -1,6 +1,11 @@
 const PHIMAPI_BASE = 'https://phimapi.com';
 const PHIMAPI_CDN = 'https://phimimg.com';
 const VSMOV_BASE = 'https://vsmov.com';
+const WIRE_SECRET = 'xp_9f3b7d1a4c8e2f60';
+const ASSET_MASK = 'xp_a5c9e1b3';
+const ALLOWED_IMAGE_HOSTS = new Set(['phimimg.com', 'phimapi.com', 'vsmov.com']);
+const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const SEARCH_CACHE_TTL_MS = 3 * 60 * 1000;
@@ -10,6 +15,8 @@ const MAX_CACHE_ENTRIES = 400;
 const MAX_RATE_ENTRIES = 1000;
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_MAX_REQ = 120;
+const ASSET_RATE_MAX_REQ = 600;
+const SIGNATURE_TOLERANCE_SEC = 120;
 const RETRY_DELAYS_MS = [200, 450];
 const RETRYABLE_STATUSES = new Set([408, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524]);
 const BROWSER_USER_AGENT =
@@ -29,6 +36,106 @@ const VSMOV_ONLY_LIST_SLUGS = new Set(['4k', 'phim-chieu-rap', 'subteam']);
 
 const memoryCache = new Map();
 const rateMap = new Map();
+const assetRateMap = new Map();
+
+function hashStr32(input, seed = 0x811c9dc5) {
+  let h = seed >>> 0;
+  for (let i = 0; i < input.length; i += 1) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b) >>> 0;
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35) >>> 0;
+  h ^= h >>> 16;
+  return h >>> 0;
+}
+
+function deriveKeyByteStream(salt, length) {
+  const seedStr = `${salt}:${WIRE_SECRET}`;
+  let s0 = hashStr32(seedStr, 0x811c9dc5) || 1;
+  let s1 = hashStr32(seedStr, 0x9e3779b1) || 2;
+  const out = new Uint8Array(length);
+  for (let i = 0; i < length; i += 1) {
+    s0 ^= s0 << 13;
+    s0 ^= s0 >>> 17;
+    s0 ^= s0 << 5;
+    s1 = (Math.imul(s1, 1664525) + 1013904223) >>> 0;
+    out[i] = ((s0 ^ s1) >>> ((i & 3) * 8)) & 0xff;
+  }
+  return out;
+}
+
+function bytesToBase64(bytes) {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(b64) {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function signRequest(pathAndQuery, ts) {
+  const base = `${ts}:${pathAndQuery}:${WIRE_SECRET}`;
+  const a = hashStr32(base, 0x811c9dc5).toString(16).padStart(8, '0');
+  const b = hashStr32(base, 0x9e3779b1).toString(16).padStart(8, '0');
+  return `${a}${b}`;
+}
+
+function encodePayload(payload) {
+  const rand = new Uint8Array(4);
+  crypto.getRandomValues(rand);
+  const s = Array.from(rand, (b) => b.toString(16).padStart(2, '0')).join('');
+  const plainBytes = textEncoder.encode(JSON.stringify(payload));
+  const key = deriveKeyByteStream(s, plainBytes.length);
+  const xored = new Uint8Array(plainBytes.length);
+  for (let i = 0; i < plainBytes.length; i += 1) {
+    xored[i] = plainBytes[i] ^ key[i];
+  }
+  return { s, d: bytesToBase64(xored) };
+}
+
+function encodeAssetToken(rawUrl) {
+  const bytes = textEncoder.encode(rawUrl);
+  const key = deriveKeyByteStream(ASSET_MASK, bytes.length);
+  const xored = new Uint8Array(bytes.length);
+  for (let i = 0; i < bytes.length; i += 1) {
+    xored[i] = bytes[i] ^ key[i];
+  }
+  return bytesToBase64(xored).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodeAssetToken(token) {
+  const padded = String(token || '').replace(/-/g, '+').replace(/_/g, '/');
+  const mod = padded.length % 4;
+  const b64 = mod ? padded + '='.repeat(4 - mod) : padded;
+  const xored = base64ToBytes(b64);
+  const key = deriveKeyByteStream(ASSET_MASK, xored.length);
+  const bytes = new Uint8Array(xored.length);
+  for (let i = 0; i < xored.length; i += 1) {
+    bytes[i] = xored[i] ^ key[i];
+  }
+  return textDecoder.decode(bytes);
+}
+
+function isAllowedImageHost(hostname) {
+  const host = String(hostname || '').toLowerCase();
+  if (ALLOWED_IMAGE_HOSTS.has(host)) return true;
+  for (const allowed of ALLOWED_IMAGE_HOSTS) {
+    if (host.endsWith(`.${allowed}`)) return true;
+  }
+  return false;
+}
 
 function pruneMemoryCache(now) {
   if (memoryCache.size < MAX_CACHE_ENTRIES) return;
@@ -191,6 +298,20 @@ function resolveImageUrl(url, cdn = PHIMAPI_CDN) {
   return `${cdn.replace(/\/+$/, '')}/${trimmed.replace(/^\/+/, '')}`;
 }
 
+function toProxyImageUrl(rawUrl, cdn = PHIMAPI_CDN) {
+  const resolved = resolveImageUrl(rawUrl, cdn);
+  if (!resolved) return '';
+  try {
+    const parsed = new URL(resolved);
+    if (parsed.protocol === 'https:' && isAllowedImageHost(parsed.hostname)) {
+      return `/api/v1/asset?k=${encodeAssetToken(resolved)}`;
+    }
+  } catch {
+    // Fall through to resolved URL
+  }
+  return resolved;
+}
+
 function stripHtml(html) {
   if (!html) return '';
   return String(html)
@@ -218,8 +339,8 @@ function normalizePhimApiItem(item, cdn) {
   if (!item || typeof item !== 'object') return null;
   return {
     ...item,
-    poster_url: resolveImageUrl(item.poster_url, cdn),
-    thumb_url: resolveImageUrl(item.thumb_url, cdn),
+    poster_url: toProxyImageUrl(item.poster_url, cdn),
+    thumb_url: toProxyImageUrl(item.thumb_url, cdn),
     tmdb: item.tmdb ? normalizeTmdb(item.tmdb) : undefined,
   };
 }
@@ -230,8 +351,8 @@ function normalizeVsmovItem(item, defaultQuality = '') {
   return {
     ...item,
     _id: String(item._id ?? item.slug ?? ''),
-    poster_url: resolveImageUrl(item.thumb_url || item.poster_url, VSMOV_BASE),
-    thumb_url: resolveImageUrl(item.poster_url || item.thumb_url, VSMOV_BASE),
+    poster_url: toProxyImageUrl(item.thumb_url || item.poster_url, VSMOV_BASE),
+    thumb_url: toProxyImageUrl(item.poster_url || item.thumb_url, VSMOV_BASE),
     tmdb: item.tmdb ? normalizeTmdb(item.tmdb) : undefined,
     quality: item.quality || defaultQuality || undefined,
     content: item.content ? stripHtml(item.content) : undefined,
@@ -310,17 +431,20 @@ function normalizeVsmovServers(rawEpisodes) {
     .sort((a, b) => Number(b.is4k) - Number(a.is4k));
 
   let fourKCount = 0;
+  let proCount = 0;
   return parsed.map((srv) => {
     if (srv.is4k) {
       fourKCount += 1;
-      const prefix = fourKCount === 1 ? 'VSMov 4K' : `VSMov 4K #${fourKCount}`;
+      const prefix = fourKCount === 1 ? 'VIP 4K' : `VIP 4K #${fourKCount}`;
       return {
         server_name: `${prefix} • ${srv.audioLabel}`,
         server_data: srv.server_data,
       };
     }
+    proCount += 1;
+    const prefix = proCount === 1 ? 'VIP Pro' : `VIP Pro #${proCount}`;
     return {
-      server_name: `VSMov • ${srv.cleanName || srv.audioLabel}`,
+      server_name: `${prefix} • ${srv.audioLabel}`,
       server_data: srv.server_data,
     };
   });
@@ -406,8 +530,8 @@ async function fetchPhimApiDetailRaw(slug, ctx = null) {
 
     const movie = {
       ...raw.movie,
-      poster_url: resolveImageUrl(raw.movie.poster_url, PHIMAPI_CDN),
-      thumb_url: resolveImageUrl(raw.movie.thumb_url, PHIMAPI_CDN),
+      poster_url: toProxyImageUrl(raw.movie.poster_url, PHIMAPI_CDN),
+      thumb_url: toProxyImageUrl(raw.movie.thumb_url, PHIMAPI_CDN),
       tmdb: raw.movie.tmdb ? normalizeTmdb(raw.movie.tmdb) : undefined,
       content: stripHtml(raw.movie.content),
     };
@@ -700,28 +824,50 @@ function jsonResponse(status, payload) {
   });
 }
 
-function checkRateLimit(clientIp) {
+function encodedJsonResponse(status, payload) {
+  return new Response(JSON.stringify(encodePayload(payload)), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-XP-Enc': '1',
+    },
+  });
+}
+
+function checkRateLimit(clientIp, map = rateMap, maxReq = RATE_MAX_REQ) {
   const ip = clientIp || 'local';
   const now = Date.now();
-  const entry = rateMap.get(ip);
+  const entry = map.get(ip);
   if (!entry || entry.resetAt <= now) {
-    pruneRateMap(now);
-    rateMap.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
+    if (map === rateMap) pruneRateMap(now);
+    else if (map.size >= MAX_RATE_ENTRIES) {
+      for (const [k, v] of map) {
+        if (!v || v.resetAt <= now) map.delete(k);
+      }
+      if (map.size >= MAX_RATE_ENTRIES) {
+        const oldest = map.keys().next().value;
+        if (oldest !== undefined) map.delete(oldest);
+      }
+    }
+    map.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
     return true;
   }
   entry.count += 1;
-  return entry.count <= RATE_MAX_REQ;
+  return entry.count <= maxReq;
 }
 
-function isAuthorizedClient(request) {
-  const token = request.headers.get('x-hh-client');
-  if (token !== 'hhflix-web') return false;
-
+function isSameOriginHeaders(request) {
   const reqHost = (
     request.headers.get('host') || new URL(request.url).host
   ).toLowerCase();
   const origin = request.headers.get('origin');
   const referer = request.headers.get('referer');
+  const secFetchSite = (request.headers.get('sec-fetch-site') || '').toLowerCase();
+
+  if (secFetchSite && secFetchSite !== 'same-origin' && secFetchSite !== 'same-site') {
+    return false;
+  }
 
   if (origin) {
     try {
@@ -742,12 +888,114 @@ function isAuthorizedClient(request) {
   return true;
 }
 
+function isAuthorizedClient(request) {
+  const token = request.headers.get('x-hh-client');
+  if (token !== 'hhflix-web') return false;
+  if (!isSameOriginHeaders(request)) return false;
+
+  const ts = Number.parseInt(request.headers.get('x-xp-ts') || '', 10);
+  const sig = request.headers.get('x-xp-sig') || '';
+  if (!Number.isFinite(ts) || !sig) return false;
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (Math.abs(nowSec - ts) > SIGNATURE_TOLERANCE_SEC) return false;
+
+  const parsed = new URL(request.url);
+  const expectedSig = signRequest(`${parsed.pathname}${parsed.search}`, ts);
+  return sig === expectedSig;
+}
+
+async function handleAssetProxy(request, parsedUrl, clientIp) {
+  const secFetchSite = (request.headers.get('sec-fetch-site') || '').toLowerCase();
+  if (secFetchSite === 'cross-site') {
+    return new Response(null, { status: 403 });
+  }
+
+  const reqHost = (request.headers.get('host') || parsedUrl.host).toLowerCase();
+  const referer = request.headers.get('referer');
+  if (referer) {
+    try {
+      if (new URL(referer).host.toLowerCase() !== reqHost) {
+        return new Response(null, { status: 403 });
+      }
+    } catch {
+      return new Response(null, { status: 403 });
+    }
+  }
+
+  if (!checkRateLimit(clientIp, assetRateMap, ASSET_RATE_MAX_REQ)) {
+    return new Response(null, { status: 429 });
+  }
+
+  const token = parsedUrl.searchParams.get('k');
+  if (!token) return new Response(null, { status: 400 });
+
+  let targetUrl = '';
+  try {
+    targetUrl = decodeAssetToken(token);
+  } catch {
+    return new Response(null, { status: 400 });
+  }
+
+  let parsedTarget;
+  try {
+    parsedTarget = new URL(targetUrl);
+  } catch {
+    return new Response(null, { status: 400 });
+  }
+
+  if (parsedTarget.protocol !== 'https:' || !isAllowedImageHost(parsedTarget.hostname)) {
+    return new Response(null, { status: 403 });
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+  let upstreamRes;
+  try {
+    upstreamRes = await fetch(parsedTarget.toString(), {
+      headers: {
+        Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+        'User-Agent': BROWSER_USER_AGENT,
+      },
+      signal: controller.signal,
+      cf: {
+        cacheTtl: 86400,
+        cacheEverything: true,
+      },
+    });
+  } catch {
+    return new Response(null, { status: 502 });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+
+  if (!upstreamRes.ok) {
+    return new Response(null, { status: upstreamRes.status });
+  }
+
+  return new Response(upstreamRes.body, {
+    status: 200,
+    headers: {
+      'Content-Type': upstreamRes.headers.get('content-type') || 'image/jpeg',
+      'Cache-Control': 'public, max-age=86400, immutable',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
 /**
  * Pure Web-Standard handler for /api/v1/* (Cloudflare Workers + Node).
  */
 export async function handleWebApiRequest(request, clientIp = 'local', ctx = null) {
   if (request.method !== 'GET') {
     return jsonResponse(405, { error: 'Method Not Allowed' });
+  }
+
+  const parsedUrl = new URL(request.url);
+  const cleanPath = parsedUrl.pathname.replace(/^\/api\/v1/, '') || '/';
+
+  if (cleanPath === '/asset') {
+    return handleAssetProxy(request, parsedUrl, clientIp);
   }
 
   if (!isAuthorizedClient(request)) {
@@ -758,11 +1006,7 @@ export async function handleWebApiRequest(request, clientIp = 'local', ctx = nul
     return jsonResponse(429, { error: 'Too Many Requests' });
   }
 
-  let cleanPath = '/';
   try {
-    const parsedUrl = new URL(request.url);
-    cleanPath = parsedUrl.pathname.replace(/^\/api\/v1/, '') || '/';
-
     if (cleanPath === '/catalog') {
       const merged = parsedUrl.searchParams.get('merged');
       if (merged) {
@@ -784,11 +1028,11 @@ export async function handleWebApiRequest(request, clientIp = 'local', ctx = nul
             }
           }
         }
-        return jsonResponse(200, { items });
+        return encodedJsonResponse(200, { items });
       }
 
       const data = await fetchPhimApiCatalog(parsedUrl.searchParams, ctx);
-      return jsonResponse(200, data);
+      return encodedJsonResponse(200, data);
     }
 
     if (cleanPath.startsWith('/title/')) {
@@ -800,7 +1044,7 @@ export async function handleWebApiRequest(request, clientIp = 'local', ctx = nul
       if (!data) {
         return jsonResponse(404, { error: 'Không tìm thấy phim' });
       }
-      return jsonResponse(200, data);
+      return encodedJsonResponse(200, data);
     }
 
     if (cleanPath === '/find') {
@@ -808,7 +1052,7 @@ export async function handleWebApiRequest(request, clientIp = 'local', ctx = nul
       const page = Number.parseInt(parsedUrl.searchParams.get('page') || '1', 10) || 1;
       const limit = Number.parseInt(parsedUrl.searchParams.get('limit') || '48', 10) || 48;
       const data = await handleFind(q, page, limit, ctx);
-      return jsonResponse(200, data);
+      return encodedJsonResponse(200, data);
     }
 
     return jsonResponse(404, { error: 'Not Found' });

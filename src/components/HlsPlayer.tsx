@@ -1524,8 +1524,8 @@ export function HlsPlayer({
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-400">
         <div className="space-y-1">
           {(() => {
-            const isVsmov =
-              Boolean(embedUrl?.includes('streamvsmov')) || /vsmov/i.test(serverLabel || '');
+            const isVip4kEmbed =
+              /\b4k\b|vip pro/i.test(serverLabel || '') || Boolean(embedUrl?.includes('streamvsmov'));
             return (
               <>
                 <span>
@@ -1533,14 +1533,14 @@ export function HlsPlayer({
                   <strong className="text-neutral-200">
                     {mode === 'hls'
                       ? `${t.player.hlsLive}${detectedRes ? ` (${detectedRes})` : ''}`
-                      : isVsmov
+                      : isVip4kEmbed
                         ? serverLabel || t.player.vsmovPlayerLabel
                         : t.player.embedBackup}
                   </strong>
                 </span>
                 {mode === 'embed' && (
                   <p className="text-[11px] text-neutral-400">
-                    {isVsmov ? t.player.vsmovEmbedNote : t.player.embedNote}
+                    {isVip4kEmbed ? t.player.vsmovEmbedNote : t.player.embedNote}
                   </p>
                 )}
               </>

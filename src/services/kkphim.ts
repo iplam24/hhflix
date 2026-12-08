@@ -3,6 +3,7 @@ import type {
   MovieItem,
   MovieListResult,
 } from '../types/movie';
+import { decodePayload, signRequest, type EncodedEnvelope } from '../utils/wire';
 
 const API_BASE = '/api/v1';
 const CACHE_TTL_MS = 5 * 60 * 1000;
@@ -38,10 +39,14 @@ function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
 async function fetchJsonOnce<T>(url: string, signal?: AbortSignal): Promise<T> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
+      const ts = Math.floor(Date.now() / 1000);
+      const sig = signRequest(url, ts);
       const response = await fetch(url, {
         headers: {
           Accept: 'application/json',
           'X-HH-Client': 'hhflix-web',
+          'X-XP-Ts': String(ts),
+          'X-XP-Sig': sig,
         },
         signal,
       });
@@ -54,7 +59,11 @@ async function fetchJsonOnce<T>(url: string, signal?: AbortSignal): Promise<T> {
         throw new Error(`Lỗi tải dữ liệu (${response.status})`);
       }
 
-      const json = (await response.json()) as T;
+      const raw = (await response.json()) as unknown;
+      const json =
+        response.headers.get('X-XP-Enc') === '1'
+          ? decodePayload<T>(raw as EncodedEnvelope)
+          : (raw as T);
       memoryCache.set(url, {
         expiresAt: Date.now() + CACHE_TTL_MS,
         value: json,
@@ -126,8 +135,8 @@ export const MOVIE_LIST_TYPES: FilterOption[] = [
   { slug: 'tv-shows', label: 'TV Shows' },
   { slug: 'phim-thuyet-minh', label: 'Thuyết Minh' },
   { slug: 'phim-long-tieng', label: 'Lồng Tiếng' },
-  { slug: '4k', label: 'Phim 4K (VSMov)' },
-  { slug: 'phim-chieu-rap', label: 'Chiếu Rạp (VSMov)' },
+  { slug: '4k', label: 'Phim 4K' },
+  { slug: 'phim-chieu-rap', label: 'Phim Chiếu Rạp' },
 ];
 
 export const MOVIE_CATEGORIES: FilterOption[] = [

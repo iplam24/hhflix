@@ -57,7 +57,7 @@
 }
 
 .animate-fadeIn {
-  animation: fadeIn 0.22s ease-out both;
+  animation: fadeIn 0.22s ease-out;
 }
 
 @keyframes kenBurns {
