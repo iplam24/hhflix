@@ -4,6 +4,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Clock } from 'lucide-react';
 import { BrandLoader } from '../components/BrandLoader';
 import { MovieCard } from '../components/MovieCard';
 import { useLanguage } from '../context/LanguageContext';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { fetchMovieList } from '../services/kkphim';
 import type { MovieItem, PaginationInfo } from '../types/movie';
 
@@ -45,6 +46,7 @@ export function LatestPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { t } = useLanguage();
+  useDocumentTitle(t.latest.title);
 
   useEffect(() => {
     let cancelled = false;

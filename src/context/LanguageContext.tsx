@@ -18,6 +18,11 @@ const VI = {
     policy: 'Chính sách',
     policyFull: 'Chính sách & Miễn trừ',
     openMenu: 'Mở menu',
+    bottomHome: 'Trang chủ',
+    bottomLatest: 'Mới nhất',
+    bottomBrowse: 'Kho phim',
+    bottomSearch: 'Tìm kiếm',
+    bottomLibrary: 'Thư viện',
   },
   search: {
     ariaOpen: 'Tìm kiếm phim',
@@ -51,6 +56,7 @@ const VI = {
     removePrefix: 'Xóa',
     fromHistorySuffix: 'khỏi lịch sử',
     searchError: 'Lỗi tìm kiếm',
+    shortcutHint: 'Phím tắt: / hoặc Ctrl+K',
   },
   hero: {
     playNow: 'Phát ngay',
@@ -135,6 +141,7 @@ const VI = {
     newest: 'Mới nhất',
     fromEp1: 'Từ tập 1',
     noMatchPrefix: 'Không tìm thấy tập phù hợp với',
+    watchedLabel: 'Đã xem',
   },
   player: {
     devtoolsBlocked: 'Trình phát tạm khóa khi DevTools đang mở.',
@@ -178,6 +185,22 @@ const VI = {
     modeHdPlus: 'Siêu nét HD+',
     modeCinema: 'Điện ảnh',
     modeOriginal: 'Gốc',
+    skipIntro85: 'Bỏ qua Intro (+85s)',
+    skip90Short: '+90s',
+    skip90Title: 'Tua nhanh 90 giây (Bỏ qua Intro/Outro)',
+    lightsOut: 'Tắt đèn',
+    lightsOn: 'Bật đèn',
+    sleepTimer: 'Hẹn giờ tắt',
+    sleepOff: 'Tắt',
+    sleep15: '15 phút',
+    sleep30: '30 phút',
+    sleep60: '60 phút',
+    sleepEndOfEp: 'Hết tập này',
+    sleepTriggered: 'Hẹn giờ tắt đã kích hoạt — video đã tạm dừng.',
+    speedBoostBadge: '2x Tốc độ',
+    shareTimestamp: 'Chia sẻ',
+    shareTimestampTitle: 'Sao chép link tại mốc thời gian hiện tại',
+    shareCopiedPrefix: 'Đã sao chép link tại',
   },
   watch: {
     backToDetail: 'Quay lại chi tiết phim',
@@ -191,6 +214,9 @@ const VI = {
     episodesTitle: 'Danh sách tập',
     notFound: 'Không tìm thấy phim',
     backHomeBtn: 'Về trang chủ',
+    shareBtn: 'Chia sẻ',
+    lightsOut: 'Tắt đèn',
+    lightsOn: 'Bật đèn',
   },
   browse: {
     defaultTitle: 'Kho Phim Tổng Hợp',
@@ -369,6 +395,12 @@ const VI = {
     backHome: 'Về Trang chủ',
     exploreCatalog: 'Khám phá Kho phim',
   },
+  notFound: {
+    title: 'Không tìm thấy trang',
+    desc: 'Đường dẫn bạn truy cập không tồn tại hoặc đã bị thay đổi.',
+    backHome: 'Về Trang chủ',
+    goSearch: 'Tìm kiếm phim',
+  },
 };
 
 export type Translations = typeof VI;
@@ -387,6 +419,11 @@ const EN: Translations = {
     policy: 'Policy',
     policyFull: 'Policy & Disclaimer',
     openMenu: 'Open menu',
+    bottomHome: 'Home',
+    bottomLatest: 'Latest',
+    bottomBrowse: 'Catalog',
+    bottomSearch: 'Search',
+    bottomLibrary: 'Library',
   },
   search: {
     ariaOpen: 'Search movies',
@@ -420,6 +457,7 @@ const EN: Translations = {
     removePrefix: 'Remove',
     fromHistorySuffix: 'from history',
     searchError: 'Search error',
+    shortcutHint: 'Shortcut: / or Ctrl+K',
   },
   hero: {
     playNow: 'Play now',
@@ -504,6 +542,7 @@ const EN: Translations = {
     newest: 'Newest',
     fromEp1: 'Ep 1 first',
     noMatchPrefix: 'No episode matched',
+    watchedLabel: 'Watched',
   },
   player: {
     devtoolsBlocked: 'Player paused while Developer Tools are open.',
@@ -547,6 +586,22 @@ const EN: Translations = {
     modeHdPlus: 'HD+ Sharp',
     modeCinema: 'Cinema',
     modeOriginal: 'Original',
+    skipIntro85: 'Skip Intro (+85s)',
+    skip90Short: '+90s',
+    skip90Title: 'Jump forward 90s (Skip Intro/Outro)',
+    lightsOut: 'Lights Out',
+    lightsOn: 'Lights On',
+    sleepTimer: 'Sleep Timer',
+    sleepOff: 'Off',
+    sleep15: '15 min',
+    sleep30: '30 min',
+    sleep60: '60 min',
+    sleepEndOfEp: 'End of episode',
+    sleepTriggered: 'Sleep timer reached — playback paused.',
+    speedBoostBadge: '2x Speed',
+    shareTimestamp: 'Share',
+    shareTimestampTitle: 'Copy link at current timestamp',
+    shareCopiedPrefix: 'Copied link at',
   },
   watch: {
     backToDetail: 'Back to details',
@@ -560,6 +615,9 @@ const EN: Translations = {
     episodesTitle: 'Episodes',
     notFound: 'Title not found',
     backHomeBtn: 'Go Home',
+    shareBtn: 'Share',
+    lightsOut: 'Lights Out',
+    lightsOn: 'Lights On',
   },
   browse: {
     defaultTitle: 'Full Catalog',
@@ -737,6 +795,12 @@ const EN: Translations = {
     demoStamp: 'X - Phim Personal Demo • Zero Hosted Media • Third-Party Data',
     backHome: 'Back to Home',
     exploreCatalog: 'Explore Catalog',
+  },
+  notFound: {
+    title: 'Page Not Found',
+    desc: 'The page you are looking for does not exist or may have moved.',
+    backHome: 'Back to Home',
+    goSearch: 'Search Movies',
   },
 };
 

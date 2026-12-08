@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowUpDown, Search } from 'lucide-react';
+import { ArrowUpDown, Check, Search } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import type { EpisodeItem, EpisodeServer } from '../types/movie';
 
@@ -7,6 +7,7 @@ interface EpisodePickerProps {
   servers: EpisodeServer[];
   activeServerIndex?: number;
   activeEpisodeSlug?: string;
+  watchedEpisodeSlugs?: Set<string> | string[];
   onSelectEpisode: (episode: EpisodeItem, serverIndex: number) => void;
   onServerChange?: (serverIndex: number) => void;
 }
@@ -17,6 +18,7 @@ export function EpisodePicker({
   servers,
   activeServerIndex = 0,
   activeEpisodeSlug,
+  watchedEpisodeSlugs,
   onSelectEpisode,
   onServerChange,
 }: EpisodePickerProps) {
@@ -30,6 +32,13 @@ export function EpisodePicker({
   useEffect(() => {
     setSelectedServer(safeServerIndex);
   }, [safeServerIndex]);
+
+  const watchedSet = useMemo(() => {
+    if (!watchedEpisodeSlugs) return new Set<string>();
+    return watchedEpisodeSlugs instanceof Set
+      ? watchedEpisodeSlugs
+      : new Set(watchedEpisodeSlugs);
+  }, [watchedEpisodeSlugs]);
 
   const currentServer = servers[selectedServer];
   const episodes = currentServer?.server_data ?? [];
@@ -164,19 +173,24 @@ export function EpisodePicker({
         ) : (
           displayedEpisodes.map((ep) => {
             const active = ep.slug === activeEpisodeSlug && selectedServer === safeServerIndex;
+            const isWatched = !active && watchedSet.has(ep.slug);
+            const baseTitle = ep.filename || ep.name;
             return (
               <button
                 key={`${selectedServer}-${ep.slug}`}
                 type="button"
                 onClick={() => onSelectEpisode(ep, selectedServer)}
-                className={`truncate rounded-lg px-2.5 py-2 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+                className={`flex items-center justify-center gap-1 rounded-lg px-2.5 py-2 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
                   active
                     ? 'bg-white text-black font-bold'
-                    : 'bg-[#181B24] text-neutral-200 hover:bg-[#232836] hover:text-white'
+                    : isWatched
+                      ? 'border border-emerald-500/25 bg-[#141720] text-neutral-400 hover:bg-[#232836] hover:text-white'
+                      : 'bg-[#181B24] text-neutral-200 hover:bg-[#232836] hover:text-white'
                 }`}
-                title={ep.filename || ep.name}
+                title={isWatched ? `${baseTitle} • ${t.episodes.watchedLabel}` : baseTitle}
               >
-                {ep.name}
+                <span className="truncate">{ep.name}</span>
+                {isWatched && <Check className="h-3 w-3 shrink-0 text-emerald-400" />}
               </button>
             );
           })

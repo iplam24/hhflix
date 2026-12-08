@@ -3,16 +3,22 @@ import Hls from 'hls.js';
 import {
   AlertTriangle,
   ExternalLink,
+  FastForward,
+  Lightbulb,
+  LightbulbOff,
   Maximize,
   Minimize,
+  Moon,
   Pause,
   PictureInPicture2,
   Play,
   RotateCcw,
   RotateCw,
   Settings,
+  Share2,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useSecurity } from '../context/SecurityContext';
@@ -27,6 +33,9 @@ interface HlsPlayerProps {
   initialTime?: number;
   hasNextEpisode?: boolean;
   nextEpisodeName?: string;
+  lightsOut?: boolean;
+  onToggleLightsOut?: () => void;
+  onShareTimestamp?: (seconds: number) => void;
   onProgress?: (currentTime: number, duration: number) => void;
   onNextEpisode?: () => void;
 }
@@ -62,6 +71,7 @@ const PICTURE_MODES: {
 ];
 
 const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2];
+type SleepMode = 'off' | '15' | '30' | '60' | 'end_of_episode';
 
 export function HlsPlayer({
   m3u8Url,
@@ -71,6 +81,9 @@ export function HlsPlayer({
   initialTime = 0,
   hasNextEpisode = false,
   nextEpisodeName,
+  lightsOut = false,
+  onToggleLightsOut,
+  onShareTimestamp,
   onProgress,
   onNextEpisode,
 }: HlsPlayerProps) {
@@ -88,6 +101,15 @@ export function HlsPlayer({
   const hasAppliedInitialSeekRef = useRef(false);
   const onProgressRef = useRef(onProgress);
   onProgressRef.current = onProgress;
+  const longPressTimerRef = useRef<number | null>(null);
+  const singleTapTimerRef = useRef<number | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  const isSpeedBoostingRef = useRef(false);
+  const rateBeforeBoostRef = useRef(1);
+  const lastTapRef = useRef<{ time: number; zone: 'left' | 'right' | 'center'; count: number } | null>(
+    null
+  );
+  const suppressClickUntilRef = useRef(0);
 
   const [mode, setMode] = useState<'hls' | 'embed'>(m3u8Url ? 'hls' : 'embed');
   const [playing, setPlaying] = useState(false);
@@ -121,7 +143,17 @@ export function HlsPlayer({
   const [hudFeedback, setHudFeedback] = useState<{
     key: number;
     kind: 'play' | 'pause' | 'back' | 'forward';
+    label?: string;
   } | null>(null);
+  const [speedBoostActive, setSpeedBoostActive] = useState(false);
+  const [touchSeekOverlay, setTouchSeekOverlay] = useState<{
+    key: number;
+    side: 'left' | 'right';
+    label: string;
+  } | null>(null);
+  const [sleepMode, setSleepMode] = useState<SleepMode>('off');
+  const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
+  const [sleepNotice, setSleepNotice] = useState(false);
 
   // Reset mode when source changes
   useEffect(() => {
@@ -284,15 +316,60 @@ export function HlsPlayer({
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  const triggerHud = useCallback((kind: 'play' | 'pause' | 'back' | 'forward') => {
-    setHudFeedback({ key: Date.now() + Math.random(), kind });
-  }, []);
+  const triggerHud = useCallback(
+    (kind: 'play' | 'pause' | 'back' | 'forward', label?: string) => {
+      setHudFeedback({ key: Date.now() + Math.random(), kind, label });
+    },
+    []
+  );
 
   useEffect(() => {
     if (!hudFeedback) return;
-    const t = window.setTimeout(() => setHudFeedback(null), 620);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => setHudFeedback(null), 620);
+    return () => window.clearTimeout(timer);
   }, [hudFeedback]);
+
+  useEffect(() => {
+    if (!touchSeekOverlay) return;
+    const timer = window.setTimeout(() => setTouchSeekOverlay(null), 700);
+    return () => window.clearTimeout(timer);
+  }, [touchSeekOverlay]);
+
+  useEffect(() => {
+    return () => {
+      if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
+      if (singleTapTimerRef.current) window.clearTimeout(singleTapTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (sleepMode !== '15' && sleepMode !== '30' && sleepMode !== '60') return;
+    const id = window.setInterval(() => {
+      setSleepRemainingSec((prev) => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          if (videoRef.current && !videoRef.current.paused) {
+            videoRef.current.pause();
+          }
+          setSleepMode('off');
+          setSleepNotice(true);
+          setControlsVisible(true);
+          return null;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [sleepMode]);
+
+  const selectSleepMode = (next: SleepMode) => {
+    setSleepMode(next);
+    setSleepNotice(false);
+    if (next === '15') setSleepRemainingSec(15 * 60);
+    else if (next === '30') setSleepRemainingSec(30 * 60);
+    else if (next === '60') setSleepRemainingSec(60 * 60);
+    else setSleepRemainingSec(null);
+  };
 
   const togglePlay = useCallback(() => {
     const video = videoRef.current;
@@ -308,11 +385,12 @@ export function HlsPlayer({
   }, [scheduleHideControls, triggerHud]);
 
   const seekBy = useCallback(
-    (delta: number) => {
+    (delta: number, customLabel?: string) => {
       const video = videoRef.current;
       if (!video || !Number.isFinite(video.duration)) return;
       video.currentTime = Math.min(video.duration, Math.max(0, video.currentTime + delta));
-      triggerHud(delta < 0 ? 'back' : 'forward');
+      const fallbackLabel = delta < 0 ? `${delta}s` : `+${delta}s`;
+      triggerHud(delta < 0 ? 'back' : 'forward', customLabel || fallbackLabel);
       scheduleHideControls();
     },
     [scheduleHideControls, triggerHud]
@@ -339,6 +417,7 @@ export function HlsPlayer({
   useEffect(() => {
     if (mode !== 'hls') return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -474,7 +553,7 @@ export function HlsPlayer({
         onMouseLeave={() => {
           if (playing && !settingsOpen) setControlsVisible(false);
         }}
-        className="relative aspect-video w-full overflow-hidden rounded-lg bg-black ring-1 ring-white/10 shadow-[0_20px_60px_rgba(0,0,0,0.85)]"
+        className="relative aspect-video w-full overflow-hidden rounded-lg bg-black ring-1 ring-white/10 shadow-[0_20px_60px_rgba(0,0,0,0.85)] touch-manipulation select-none"
       >
         {mode === 'embed' ? (
           embedUrl ? (
@@ -496,8 +575,118 @@ export function HlsPlayer({
               ref={videoRef}
               poster={poster}
               playsInline
-              onClick={togglePlay}
+              onClick={() => {
+                if (Date.now() < suppressClickUntilRef.current) return;
+                togglePlay();
+              }}
               onDoubleClick={toggleFullscreen}
+              onPointerDown={(e) => {
+                if (e.pointerType !== 'touch') return;
+                touchStartRef.current = { x: e.clientX, y: e.clientY, time: Date.now() };
+                if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
+                longPressTimerRef.current = window.setTimeout(() => {
+                  const v = videoRef.current;
+                  if (v && !v.paused) {
+                    isSpeedBoostingRef.current = true;
+                    rateBeforeBoostRef.current = playbackRate;
+                    v.playbackRate = 2;
+                    setSpeedBoostActive(true);
+                  }
+                }, 380);
+              }}
+              onPointerMove={(e) => {
+                if (e.pointerType !== 'touch' || !touchStartRef.current) return;
+                const dist = Math.hypot(
+                  e.clientX - touchStartRef.current.x,
+                  e.clientY - touchStartRef.current.y
+                );
+                if (dist > 18 && longPressTimerRef.current && !isSpeedBoostingRef.current) {
+                  window.clearTimeout(longPressTimerRef.current);
+                  longPressTimerRef.current = null;
+                }
+              }}
+              onPointerUp={(e) => {
+                if (e.pointerType !== 'touch') return;
+                if (longPressTimerRef.current) {
+                  window.clearTimeout(longPressTimerRef.current);
+                  longPressTimerRef.current = null;
+                }
+                suppressClickUntilRef.current = Date.now() + 350;
+
+                if (isSpeedBoostingRef.current) {
+                  isSpeedBoostingRef.current = false;
+                  if (videoRef.current) {
+                    videoRef.current.playbackRate = rateBeforeBoostRef.current;
+                  }
+                  setSpeedBoostActive(false);
+                  touchStartRef.current = null;
+                  return;
+                }
+
+                const start = touchStartRef.current;
+                touchStartRef.current = null;
+                if (!start) return;
+                const dist = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+                if (dist >= 18) return;
+
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
+                const zone: 'left' | 'right' | 'center' =
+                  ratio < 0.35 ? 'left' : ratio > 0.65 ? 'right' : 'center';
+                const now = Date.now();
+                const prevTap = lastTapRef.current;
+
+                if (
+                  prevTap &&
+                  now - prevTap.time < 300 &&
+                  zone !== 'center' &&
+                  prevTap.zone === zone
+                ) {
+                  if (singleTapTimerRef.current) {
+                    window.clearTimeout(singleTapTimerRef.current);
+                    singleTapTimerRef.current = null;
+                  }
+                  const nextCount = prevTap.count + 1;
+                  lastTapRef.current = { time: now, zone, count: nextCount };
+                  const delta = zone === 'left' ? -10 : 10;
+                  const totalSec = nextCount * 10;
+                  const label = zone === 'left' ? `-${totalSec}s` : `+${totalSec}s`;
+                  seekBy(delta, label);
+                  setTouchSeekOverlay({ key: now, side: zone, label });
+                } else {
+                  lastTapRef.current = { time: now, zone, count: 0 };
+                  if (singleTapTimerRef.current) window.clearTimeout(singleTapTimerRef.current);
+                  singleTapTimerRef.current = window.setTimeout(() => {
+                    singleTapTimerRef.current = null;
+                    const v = videoRef.current;
+                    if (!v) return;
+                    if (v.paused) {
+                      v.play().catch(() => {});
+                      triggerHud('play');
+                      scheduleHideControls();
+                    } else if (controlsVisible) {
+                      setControlsVisible(false);
+                    } else {
+                      scheduleHideControls();
+                    }
+                  }, 260);
+                }
+              }}
+              onPointerCancel={(e) => {
+                if (e.pointerType !== 'touch') return;
+                if (longPressTimerRef.current) {
+                  window.clearTimeout(longPressTimerRef.current);
+                  longPressTimerRef.current = null;
+                }
+                if (isSpeedBoostingRef.current) {
+                  isSpeedBoostingRef.current = false;
+                  if (videoRef.current) {
+                    videoRef.current.playbackRate = rateBeforeBoostRef.current;
+                  }
+                  setSpeedBoostActive(false);
+                }
+                touchStartRef.current = null;
+              }}
               onLoadedMetadata={() => {
                 const v = videoRef.current;
                 if (!v) return;
@@ -510,9 +699,9 @@ export function HlsPlayer({
                 if (Number.isFinite(v.duration)) setDuration(v.duration);
                 if (
                   !hasAppliedInitialSeekRef.current &&
-                  initialSeekRef.current > 5 &&
+                  initialSeekRef.current > 0 &&
                   Number.isFinite(v.duration) &&
-                  initialSeekRef.current < v.duration - 10
+                  initialSeekRef.current < Math.max(1, v.duration - 2)
                 ) {
                   hasAppliedInitialSeekRef.current = true;
                   v.currentTime = initialSeekRef.current;
@@ -557,6 +746,12 @@ export function HlsPlayer({
               onEnded={() => {
                 setPlaying(false);
                 setControlsVisible(true);
+                if (sleepMode === 'end_of_episode') {
+                  setSleepMode('off');
+                  setSleepRemainingSec(null);
+                  setSleepNotice(true);
+                  return;
+                }
                 if (hasNextEpisode && onNextEpisode) {
                   setNextCountdown(5);
                 }
@@ -574,17 +769,79 @@ export function HlsPlayer({
               />
             )}
 
+            {/* 2x Touch Long-Press Speed Boost Badge */}
+            {speedBoostActive && (
+              <div className="pointer-events-none absolute top-4 left-1/2 z-30 -translate-x-1/2 flex items-center gap-1.5 rounded-full border border-white/20 bg-black/80 px-3.5 py-1 text-xs font-bold text-white shadow-xl backdrop-blur-md animate-fadeIn">
+                <FastForward className="h-3.5 w-3.5 text-sky-400 fill-current" />
+                <span>{t.player.speedBoostBadge}</span>
+              </div>
+            )}
+
+            {/* Touch Double-Tap Left/Right Seek Ripple */}
+            {touchSeekOverlay && (
+              <div
+                key={touchSeekOverlay.key}
+                className={`pointer-events-none absolute inset-y-0 z-20 flex w-[38%] items-center justify-center bg-white/10 backdrop-blur-[1px] animate-fadeIn ${
+                  touchSeekOverlay.side === 'left'
+                    ? 'left-0 rounded-r-[48%]'
+                    : 'right-0 rounded-l-[48%]'
+                }`}
+              >
+                <div className="flex flex-col items-center gap-1 text-white drop-shadow">
+                  {touchSeekOverlay.side === 'left' ? (
+                    <RotateCcw className="h-7 w-7" />
+                  ) : (
+                    <RotateCw className="h-7 w-7" />
+                  )}
+                  <span className="text-xs font-bold">{touchSeekOverlay.label}</span>
+                </div>
+              </div>
+            )}
+
+            {/* Sleep Timer Paused Notice */}
+            {sleepNotice && (
+              <div className="absolute top-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/15 bg-[#12151E]/95 px-3.5 py-1.5 text-xs font-medium text-neutral-100 shadow-xl backdrop-blur-md">
+                <Moon className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+                <span>{t.player.sleepTriggered}</span>
+                <button
+                  type="button"
+                  onClick={() => setSleepNotice(false)}
+                  aria-label={t.modal.close}
+                  className="ml-1 text-neutral-400 hover:text-white cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Floating Skip Intro (+85s) */}
+            {currentTime < 150 && duration > 180 && !errorMsg && nextCountdown === null && (
+              <button
+                type="button"
+                onClick={() => seekBy(85, '+85s')}
+                className="absolute bottom-16 sm:bottom-20 right-3 sm:right-5 z-20 inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-black/80 px-3.5 py-2 text-xs sm:text-sm font-bold text-white shadow-xl backdrop-blur-md transition hover:bg-white hover:text-black cursor-pointer animate-fadeIn"
+              >
+                <FastForward className="h-3.5 w-3.5" />
+                <span>{t.player.skipIntro85}</span>
+              </button>
+            )}
+
             {/* Animated center action feedback HUD */}
             {hudFeedback && (
               <div
                 key={hudFeedback.key}
                 className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
               >
-                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-black/70 text-white ring-1 ring-white/20 animate-rippleHud">
+                <div className="flex h-16 min-w-16 px-3 flex-col items-center justify-center rounded-full bg-black/70 text-white ring-1 ring-white/20 animate-rippleHud">
                   {hudFeedback.kind === 'play' && <Play className="h-7 w-7 fill-current ml-0.5" />}
                   {hudFeedback.kind === 'pause' && <Pause className="h-7 w-7 fill-current" />}
-                  {hudFeedback.kind === 'back' && <RotateCcw className="h-7 w-7" />}
-                  {hudFeedback.kind === 'forward' && <RotateCw className="h-7 w-7" />}
+                  {hudFeedback.kind === 'back' && <RotateCcw className="h-6 w-6" />}
+                  {hudFeedback.kind === 'forward' && <RotateCw className="h-6 w-6" />}
+                  {hudFeedback.label && (
+                    <span className="mt-0.5 text-[10px] font-bold leading-none">
+                      {hudFeedback.label}
+                    </span>
+                  )}
                 </div>
               </div>
             )}
@@ -727,6 +984,16 @@ export function HlsPlayer({
                     <RotateCw className="h-5 w-5" />
                   </button>
 
+                  <button
+                    type="button"
+                    onClick={() => seekBy(90, '+90s')}
+                    title={t.player.skip90Title}
+                    className="hidden sm:inline-flex items-center gap-1 rounded bg-white/10 px-2 py-0.5 text-[11px] font-bold text-neutral-200 hover:bg-white/20 hover:text-white transition cursor-pointer"
+                  >
+                    <FastForward className="h-3 w-3" />
+                    <span>{t.player.skip90Short}</span>
+                  </button>
+
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -765,8 +1032,8 @@ export function HlsPlayer({
                   </span>
                 </div>
 
-                <div className="relative flex items-center gap-2 sm:gap-3">
-                  <span className="hidden lg:inline-block max-w-[260px] truncate text-xs font-medium text-neutral-300">
+                <div className="relative flex items-center gap-1.5 sm:gap-2.5">
+                  <span className="hidden xl:inline-block max-w-[220px] truncate text-xs font-medium text-neutral-300">
                     {title}
                   </span>
 
@@ -781,6 +1048,63 @@ export function HlsPlayer({
                     }`}
                   >
                     {pictureMode === 'original' ? t.player.modeOriginal : activePictureConfig.shortLabel}
+                  </button>
+
+                  {onShareTimestamp && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onShareTimestamp(Math.floor(videoRef.current?.currentTime || currentTime))
+                      }
+                      title={t.player.shareTimestampTitle}
+                      aria-label={t.player.shareTimestamp}
+                      className="hidden sm:inline-flex items-center justify-center rounded p-1 text-neutral-200 hover:bg-white/15 hover:text-white cursor-pointer"
+                    >
+                      <Share2 className="h-4 w-4" />
+                    </button>
+                  )}
+
+                  {onToggleLightsOut && (
+                    <button
+                      type="button"
+                      onClick={onToggleLightsOut}
+                      title={lightsOut ? t.player.lightsOn : t.player.lightsOut}
+                      aria-label={lightsOut ? t.player.lightsOn : t.player.lightsOut}
+                      className={`inline-flex items-center justify-center rounded p-1 transition cursor-pointer ${
+                        lightsOut
+                          ? 'bg-amber-400/20 text-amber-300 hover:bg-amber-400/30'
+                          : 'text-neutral-200 hover:bg-white/15 hover:text-white'
+                      }`}
+                    >
+                      {lightsOut ? (
+                        <LightbulbOff className="h-4 w-4" />
+                      ) : (
+                        <Lightbulb className="h-4 w-4" />
+                      )}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setSettingsOpen((v) => !v)}
+                    title={t.player.sleepTimer}
+                    aria-label={t.player.sleepTimer}
+                    className={`inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                      sleepMode !== 'off'
+                        ? 'bg-sky-400/20 text-sky-300 hover:bg-sky-400/30'
+                        : 'text-neutral-300 hover:bg-white/15 hover:text-white'
+                    }`}
+                  >
+                    <Moon className="h-3.5 w-3.5" />
+                    {sleepMode !== 'off' && (
+                      <span>
+                        {sleepMode === 'end_of_episode'
+                          ? 'EP'
+                          : sleepRemainingSec !== null
+                            ? formatTime(sleepRemainingSec)
+                            : ''}
+                      </span>
+                    )}
                   </button>
 
                   <button
@@ -821,7 +1145,7 @@ export function HlsPlayer({
                   </button>
 
                   {settingsOpen && (
-                    <div className="absolute right-0 bottom-10 z-40 w-60 rounded-xl border border-white/15 bg-[#12151E]/96 p-3.5 shadow-2xl backdrop-blur-xl">
+                    <div className="absolute right-0 bottom-10 z-40 max-h-[70vh] w-64 overflow-y-auto rounded-xl border border-white/15 bg-[#12151E]/96 p-3.5 shadow-2xl backdrop-blur-xl">
                       <div className="mb-3">
                         <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-neutral-400">
                           {t.player.resolution}
@@ -896,7 +1220,7 @@ export function HlsPlayer({
                         </div>
                       </div>
 
-                      <div>
+                      <div className="mb-3">
                         <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-neutral-400">
                           {t.player.playbackSpeed}
                         </p>
@@ -913,6 +1237,39 @@ export function HlsPlayer({
                               }`}
                             >
                               {rate}x
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div>
+                        <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-neutral-400">
+                          {t.player.sleepTimer}
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(
+                            [
+                              { id: 'off', label: t.player.sleepOff },
+                              { id: '15', label: t.player.sleep15 },
+                              { id: '30', label: t.player.sleep30 },
+                              { id: '60', label: t.player.sleep60 },
+                              { id: 'end_of_episode', label: t.player.sleepEndOfEp },
+                            ] as const
+                          ).map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => {
+                                selectSleepMode(opt.id);
+                                setSettingsOpen(false);
+                              }}
+                              className={`rounded px-2 py-1 text-xs font-semibold cursor-pointer ${
+                                sleepMode === opt.id
+                                  ? 'bg-white text-black font-bold'
+                                  : 'bg-white/10 text-neutral-300 hover:bg-white/20'
+                              }`}
+                            >
+                              {opt.label}
                             </button>
                           ))}
                         </div>

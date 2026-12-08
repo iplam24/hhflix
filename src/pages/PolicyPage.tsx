@@ -16,12 +16,14 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 
 const CARD_ICONS = [Code2, ServerOff, Database, Lock];
 
 export function PolicyPage() {
   const location = useLocation();
   const { t } = useLanguage();
+  useDocumentTitle(t.policy.title);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [clearedLocal, setClearedLocal] = useState(false);
 

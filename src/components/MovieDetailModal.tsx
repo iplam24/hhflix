@@ -18,7 +18,7 @@ export function MovieDetailModal() {
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
   const { isInMyList, toggleMyList } = useMyList();
-  const { getProgress } = useWatchHistory();
+  const { getProgress, getWatchedEpisodes } = useWatchHistory();
   const { t } = useLanguage();
 
   useEffect(() => {
@@ -254,6 +254,7 @@ export function MovieDetailModal() {
                 servers={servers}
                 activeServerIndex={progress?.serverIndex ?? 0}
                 activeEpisodeSlug={progress?.episodeSlug}
+                watchedEpisodeSlugs={getWatchedEpisodes(movie.slug)}
                 onSelectEpisode={(ep, serverIdx) => {
                   closeMovieModal();
                   navigate(`/watch/${movie.slug}/${ep.slug}?sv=${serverIdx}`);

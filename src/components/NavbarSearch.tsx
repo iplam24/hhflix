@@ -81,6 +81,33 @@ export function NavbarSearch() {
   }, [query]);
 
   useEffect(() => {
+    const onGlobalKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isEditable =
+        Boolean(target) &&
+        (target?.tagName === 'INPUT' ||
+          target?.tagName === 'TEXTAREA' ||
+          target?.tagName === 'SELECT' ||
+          target?.isContentEditable);
+
+      const isCtrlK = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k';
+      const isSlash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !isEditable;
+
+      if (!isCtrlK && !isSlash) return;
+      e.preventDefault();
+      setSearchOpen(true);
+      setDropdownOpen(true);
+      setRecent(getRecentSearches());
+      window.setTimeout(() => {
+        inputRef.current?.focus();
+        inputRef.current?.select();
+      }, 0);
+    };
+    window.addEventListener('keydown', onGlobalKeyDown);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown);
+  }, []);
+
+  useEffect(() => {
     if (!dropdownOpen || trendingLoadedRef.current) return;
     trendingLoadedRef.current = true;
     let cancelled = false;
@@ -283,9 +310,15 @@ export function NavbarSearch() {
                 }
               }}
               aria-label={t.search.ariaOpen}
+              title={searchOpen ? t.search.ariaOpen : `${t.search.ariaOpen} (Ctrl+K / /)`}
               className="flex h-7 w-7 shrink-0 items-center justify-center text-neutral-200 hover:text-white cursor-pointer"
             >
               <Search className="h-5 w-5" />
+              {!searchOpen && (
+                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
+                  /
+                </span>
+              )}
             </button>
 
             <input
@@ -323,7 +356,12 @@ export function NavbarSearch() {
                 className="ml-1 shrink-0 text-neutral-400 hover:text-white cursor-pointer"
               >
                 <X className="h-4 w-4" />
-              </button>
+                {!searchOpen && (
+                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
+                  /
+                </span>
+              )}
+            </button>
             )}
           </form>
 
@@ -334,6 +372,11 @@ export function NavbarSearch() {
               className="shrink-0 rounded-md px-2 py-1.5 text-xs font-semibold text-neutral-300 hover:bg-white/10 hover:text-white sm:hidden cursor-pointer"
             >
               {t.search.close}
+              {!searchOpen && (
+                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
+                  /
+                </span>
+              )}
             </button>
           )}
         </div>
@@ -359,7 +402,12 @@ export function NavbarSearch() {
                         className="text-[11px] font-medium normal-case text-neutral-400 hover:text-white cursor-pointer"
                       >
                         {t.search.clearAll}
-                      </button>
+                        {!searchOpen && (
+                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
+                  /
+                </span>
+              )}
+            </button>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {recent.map((term) => (
@@ -373,7 +421,12 @@ export function NavbarSearch() {
                             className="truncate py-1 pl-2.5 pr-1.5 font-medium cursor-pointer"
                           >
                             {term}
-                          </button>
+                            {!searchOpen && (
+                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
+                  /
+                </span>
+              )}
+            </button>
                           <button
                             type="button"
                             onClick={() => setRecent(removeRecentSearch(term))}
@@ -381,7 +434,12 @@ export function NavbarSearch() {
                             className="shrink-0 pr-2 py-1 text-neutral-400 hover:text-white cursor-pointer"
                           >
                             <X className="h-3 w-3" />
-                          </button>
+                            {!searchOpen && (
+                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
+                  /
+                </span>
+              )}
+            </button>
                         </div>
                       ))}
                     </div>
@@ -401,7 +459,12 @@ export function NavbarSearch() {
                         className="max-w-full truncate rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-neutral-200 transition-colors hover:border-white/25 hover:bg-white/10 hover:text-white cursor-pointer"
                       >
                         {kw}
-                      </button>
+                        {!searchOpen && (
+                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
+                  /
+                </span>
+              )}
+            </button>
                     ))}
                   </div>
                 </div>
@@ -454,7 +517,12 @@ export function NavbarSearch() {
                               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-white opacity-80 transition group-hover:bg-white group-hover:text-black group-hover:opacity-100 cursor-pointer"
                             >
                               <Play className="h-3.5 w-3.5 fill-current translate-x-[0.5px]" />
-                            </button>
+                              {!searchOpen && (
+                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
+                  /
+                </span>
+              )}
+            </button>
                           </div>
                         );
                       })}
@@ -509,7 +577,12 @@ export function NavbarSearch() {
                                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-white opacity-80 transition group-hover:bg-white group-hover:text-black group-hover:opacity-100 cursor-pointer"
                               >
                                 <Play className="h-3.5 w-3.5 fill-current translate-x-[0.5px]" />
-                              </button>
+                                {!searchOpen && (
+                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
+                  /
+                </span>
+              )}
+            </button>
                             </div>
                           );
                         })}
@@ -541,7 +614,12 @@ export function NavbarSearch() {
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
                         <span>{t.search.retry}</span>
-                      </button>
+                        {!searchOpen && (
+                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
+                  /
+                </span>
+              )}
+            </button>
                     </div>
                   ) : suggestions.length === 0 ? (
                     <div className="py-8 text-center text-xs text-neutral-400">
@@ -598,7 +676,12 @@ export function NavbarSearch() {
                               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-white opacity-80 transition group-hover:bg-white group-hover:text-black group-hover:opacity-100 cursor-pointer"
                             >
                               <Play className="h-3.5 w-3.5 fill-current translate-x-[0.5px]" />
-                            </button>
+                              {!searchOpen && (
+                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
+                  /
+                </span>
+              )}
+            </button>
                           </div>
                         );
                       })}
@@ -615,7 +698,12 @@ export function NavbarSearch() {
                   <span className="truncate">
                     {t.search.viewAllResults} "{trimmedQuery}"
                   </span>
-                </button>
+                  {!searchOpen && (
+                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
+                  /
+                </span>
+              )}
+            </button>
               </div>
             )}
           </div>

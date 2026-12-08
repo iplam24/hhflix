@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Play, Trash2, X } from 'lucide-react';
 import { MovieCard } from '../components/MovieCard';
 import { useLanguage } from '../context/LanguageContext';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useMyList } from '../hooks/useMyList';
 import { useWatchHistory } from '../hooks/useWatchHistory';
 import { formatTime, resolveImageUrl } from '../utils/format';
@@ -12,6 +13,7 @@ export function MyListPage() {
   const { myList, removeFromMyList } = useMyList();
   const { history, removeProgress, clearHistory } = useWatchHistory();
   const { t } = useLanguage();
+  useDocumentTitle(t.myList.title);
   const navigate = useNavigate();
 
   return (

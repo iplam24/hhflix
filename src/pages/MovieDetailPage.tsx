@@ -5,6 +5,7 @@ import { BrandLoader } from '../components/BrandLoader';
 import { EpisodePicker } from '../components/EpisodePicker';
 import { MovieRow } from '../components/MovieRow';
 import { useLanguage } from '../context/LanguageContext';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useMyList } from '../hooks/useMyList';
 import { useWatchHistory } from '../hooks/useWatchHistory';
 import { fetchDonghuaList, fetchMovieDetail } from '../services/kkphim';
@@ -21,8 +22,9 @@ export function MovieDetailPage() {
   const [error, setError] = useState<string | null>(null);
 
   const { isInMyList, toggleMyList } = useMyList();
-  const { getProgress } = useWatchHistory();
+  const { getProgress, getWatchedEpisodes } = useWatchHistory();
   const { t } = useLanguage();
+  useDocumentTitle(movie?.name);
 
   useEffect(() => {
     if (!slug) return;
@@ -219,6 +221,7 @@ export function MovieDetailPage() {
             servers={servers}
             activeServerIndex={progress?.serverIndex ?? 0}
             activeEpisodeSlug={progress?.episodeSlug}
+            watchedEpisodeSlugs={getWatchedEpisodes(movie.slug)}
             onSelectEpisode={(ep, serverIdx) =>
               navigate(`/watch/${movie.slug}/${ep.slug}?sv=${serverIdx}`)
             }

@@ -6,7 +6,7 @@ export function Footer() {
   const { t } = useLanguage();
 
   return (
-    <footer className="mt-16 border-t border-white/[0.08] bg-[#06070B] py-10 text-neutral-400">
+    <footer className="mt-16 border-t border-white/[0.08] bg-[#06070B] pt-10 pb-24 md:pb-10 text-neutral-400">
       <div className="mx-auto max-w-[1600px] px-4 sm:px-8 lg:px-12">
         <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
           <div>

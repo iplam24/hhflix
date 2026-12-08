@@ -4,6 +4,7 @@ import { Clock, RotateCcw, Search, X } from 'lucide-react';
 import { BrandLoader } from '../components/BrandLoader';
 import { MovieCard } from '../components/MovieCard';
 import { useLanguage } from '../context/LanguageContext';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { fetchMovieList, searchMovies } from '../services/kkphim';
 import type { MovieItem } from '../types/movie';
 import {
@@ -26,6 +27,9 @@ export function SearchPage() {
   const [loadingRecs, setLoadingRecs] = useState(true);
   const [retryNonce, setRetryNonce] = useState(0);
   const { t } = useLanguage();
+  useDocumentTitle(
+    initialQ.trim() ? `${t.search.pageTitle}: "${initialQ.trim()}"` : t.search.pageTitle
+  );
 
   useEffect(() => {
     setInput(initialQ);

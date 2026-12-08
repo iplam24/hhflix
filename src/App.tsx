@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { BrandLoader } from './components/BrandLoader';
 import { DevToolsGuard } from './components/DevToolsGuard';
 import { Footer } from './components/Footer';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import { MovieDetailModal } from './components/MovieDetailModal';
 import { Navbar } from './components/Navbar';
 import { QuickPreviewCard } from './components/QuickPreviewCard';
@@ -34,6 +35,9 @@ const MyListPage = lazy(() =>
 const PolicyPage = lazy(() =>
   import('./pages/PolicyPage').then((m) => ({ default: m.PolicyPage }))
 );
+const NotFoundPage = lazy(() =>
+  import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage }))
+);
 
 function RouteFallback() {
   return <BrandLoader variant="section" className="min-h-[75vh]" />;
@@ -61,6 +65,7 @@ function AnimatedRoutes() {
           <Route path="/policy" element={<PolicyPage />} />
           <Route path="/chinh-sach" element={<PolicyPage />} />
           <Route path="/disclaimer" element={<PolicyPage />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Suspense>
     </div>
@@ -79,6 +84,7 @@ export default function App() {
                   <Navbar />
                   <AnimatedRoutes />
                   <Footer />
+                  <MobileBottomNav />
                   <MovieDetailModal />
                   <QuickPreviewCard />
                   <DevToolsGuard />

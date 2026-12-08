@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 import { BrandLoader } from '../components/BrandLoader';
 import { MovieCard } from '../components/MovieCard';
 import { useLanguage } from '../context/LanguageContext';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import {
   fetchMovieList,
   MOVIE_CATEGORIES,
@@ -29,6 +30,7 @@ export function BrowsePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { t } = useLanguage();
+  useDocumentTitle(t.browse.defaultTitle);
 
   useEffect(() => {
     let cancelled = false;

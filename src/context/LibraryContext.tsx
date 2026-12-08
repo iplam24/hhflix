@@ -11,7 +11,38 @@ import type { MovieItem, SavedMovie, WatchProgress } from '../types/movie';
 
 const MY_LIST_KEY = 'hhflix_my_list';
 const HISTORY_KEY = 'hhflix_watch_history';
+const WATCHED_EPISODES_KEY = 'hhflix_watched_episodes';
 const MAX_HISTORY_ITEMS = 30;
+const MAX_WATCHED_MOVIES = 200;
+const MAX_WATCHED_EPISODES_PER_MOVIE = 500;
+
+type WatchedMap = Record<string, string[]>;
+
+function readWatchedMap(): WatchedMap {
+  try {
+    const raw = localStorage.getItem(WATCHED_EPISODES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const clean: WatchedMap = {};
+    for (const [slug, eps] of Object.entries(parsed as Record<string, unknown>)) {
+      if (Array.isArray(eps)) {
+        clean[slug] = eps.filter((e): e is string => typeof e === 'string');
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+function writeWatchedMap(map: WatchedMap) {
+  try {
+    localStorage.setItem(WATCHED_EPISODES_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore quota errors
+  }
+}
 
 function readStorage<T>(key: string): T[] {
   try {
@@ -55,6 +86,8 @@ interface LibraryContextValue {
   getProgress: (slug: string) => WatchProgress | undefined;
   removeProgress: (slug: string) => void;
   clearHistory: () => void;
+  markEpisodeWatched: (movieSlug: string, episodeSlug: string) => void;
+  getWatchedEpisodes: (movieSlug: string) => Set<string>;
 }
 
 const LibraryContext = createContext<LibraryContextValue | null>(null);
@@ -64,12 +97,14 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [history, setHistory] = useState<WatchProgress[]>(() =>
     readStorage<WatchProgress>(HISTORY_KEY)
   );
+  const [watchedMap, setWatchedMap] = useState<WatchedMap>(() => readWatchedMap());
 
   // Sync only across external tabs via a single window listener
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key === MY_LIST_KEY) setMyList(readStorage<SavedMovie>(MY_LIST_KEY));
       else if (e.key === HISTORY_KEY) setHistory(readStorage<WatchProgress>(HISTORY_KEY));
+      else if (e.key === WATCHED_EPISODES_KEY) setWatchedMap(readWatchedMap());
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
@@ -119,17 +154,50 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const saveProgress = useCallback((entry: Omit<WatchProgress, 'updatedAt'>) => {
-    setHistory((prev) => {
-      const filtered = prev.filter((item) => item.slug !== entry.slug);
-      const next: WatchProgress[] = [
-        { ...entry, updatedAt: Date.now() },
-        ...filtered,
-      ].slice(0, MAX_HISTORY_ITEMS);
-      writeStorage(HISTORY_KEY, next);
+  const markEpisodeWatched = useCallback((movieSlug: string, episodeSlug: string) => {
+    if (!movieSlug || !episodeSlug) return;
+    setWatchedMap((prev) => {
+      const existing = prev[movieSlug] ?? [];
+      if (existing.includes(episodeSlug)) return prev;
+
+      const updatedEps = [...existing, episodeSlug].slice(-MAX_WATCHED_EPISODES_PER_MOVIE);
+      const next: WatchedMap = { ...prev };
+      delete next[movieSlug];
+      next[movieSlug] = updatedEps;
+
+      const keys = Object.keys(next);
+      if (keys.length > MAX_WATCHED_MOVIES) {
+        const excess = keys.length - MAX_WATCHED_MOVIES;
+        for (let i = 0; i < excess; i += 1) {
+          delete next[keys[i]];
+        }
+      }
+
+      writeWatchedMap(next);
       return next;
     });
   }, []);
+
+  const getWatchedEpisodes = useCallback(
+    (movieSlug: string) => new Set(watchedMap[movieSlug] ?? []),
+    [watchedMap]
+  );
+
+  const saveProgress = useCallback(
+    (entry: Omit<WatchProgress, 'updatedAt'>) => {
+      setHistory((prev) => {
+        const filtered = prev.filter((item) => item.slug !== entry.slug);
+        const next: WatchProgress[] = [
+          { ...entry, updatedAt: Date.now() },
+          ...filtered,
+        ].slice(0, MAX_HISTORY_ITEMS);
+        writeStorage(HISTORY_KEY, next);
+        return next;
+      });
+      markEpisodeWatched(entry.slug, entry.episodeSlug);
+    },
+    [markEpisodeWatched]
+  );
 
   const getProgress = useCallback(
     (slug: string) => historyMap.get(slug),
@@ -146,7 +214,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const clearHistory = useCallback(() => {
     writeStorage(HISTORY_KEY, []);
+    writeWatchedMap({});
     setHistory([]);
+    setWatchedMap({});
   }, []);
 
   const value = useMemo<LibraryContextValue>(
@@ -160,6 +230,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       getProgress,
       removeProgress,
       clearHistory,
+      markEpisodeWatched,
+      getWatchedEpisodes,
     }),
     [
       myList,
@@ -171,6 +243,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       getProgress,
       removeProgress,
       clearHistory,
+      markEpisodeWatched,
+      getWatchedEpisodes,
     ]
   );
 

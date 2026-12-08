@@ -3,6 +3,7 @@ import { ContinueWatchingRow } from '../components/ContinueWatchingRow';
 import { HeroBillboard } from '../components/HeroBillboard';
 import { MovieRow } from '../components/MovieRow';
 import { useLanguage } from '../context/LanguageContext';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useInView } from '../hooks/useInView';
 import { fetchMovieList, type MovieQueryParams } from '../services/kkphim';
 import type { MovieItem } from '../types/movie';
@@ -72,6 +73,7 @@ export function HomePage() {
   const [singleMovies, setSingleMovies] = useState<RowState>(initialRow);
   const [donghua, setDonghua] = useState<RowState>(initialRow);
   const { t } = useLanguage();
+  useDocumentTitle(null);
 
   useEffect(() => {
     let cancelled = false;

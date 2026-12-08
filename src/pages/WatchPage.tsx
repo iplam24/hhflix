@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -6,19 +7,23 @@ import {
   ChevronLeft,
   ChevronRight,
   Info,
+  Lightbulb,
+  LightbulbOff,
   Plus,
+  Share2,
 } from 'lucide-react';
 import { BrandLoader } from '../components/BrandLoader';
 import { EpisodePicker } from '../components/EpisodePicker';
 import { HlsPlayer } from '../components/HlsPlayer';
 import { MovieRow } from '../components/MovieRow';
 import { useLanguage } from '../context/LanguageContext';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useMyList } from '../hooks/useMyList';
 import { useWatchHistory } from '../hooks/useWatchHistory';
 import { fetchDonghuaList, fetchMovieDetail } from '../services/kkphim';
 import { extractEpisodeNumber } from '../utils/episode';
 import type { EpisodeServer, MovieDetail, MovieItem } from '../types/movie';
-import { getBackdropUrl } from '../utils/format';
+import { formatTime, getBackdropUrl } from '../utils/format';
 
 export function WatchPage() {
   const { slug, epSlug } = useParams<{ slug: string; epSlug?: string }>();
@@ -27,14 +32,19 @@ export function WatchPage() {
 
   const rawSv = searchParams.get('sv');
   const svParam = rawSv !== null && rawSv !== '' ? Number(rawSv) : NaN;
+  const rawT = searchParams.get('t');
+  const tParam = rawT !== null && rawT !== '' ? Number.parseInt(rawT, 10) : NaN;
   const [movie, setMovie] = useState<MovieDetail | null>(null);
   const [servers, setServers] = useState<EpisodeServer[]>([]);
   const [related, setRelated] = useState<MovieItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [lightsOut, setLightsOut] = useState(false);
+  const [shareToast, setShareToast] = useState<string | null>(null);
+  const latestTimeRef = useRef(0);
 
   const { isInMyList, toggleMyList } = useMyList();
-  const { getProgress, saveProgress } = useWatchHistory();
+  const { getProgress, saveProgress, getWatchedEpisodes } = useWatchHistory();
   const { t, lang } = useLanguage();
 
   useEffect(() => {
@@ -110,12 +120,64 @@ export function WatchPage() {
       : undefined;
 
   const resumeTime = useMemo(() => {
+    if (Number.isFinite(tParam) && tParam > 0) {
+      return tParam;
+    }
     if (!savedProgress || !currentEpisode) return 0;
     if (savedProgress.episodeSlug === currentEpisode.slug) {
       return savedProgress.currentTime;
     }
     return 0;
-  }, [savedProgress, currentEpisode]);
+  }, [tParam, savedProgress, currentEpisode]);
+
+  useDocumentTitle(
+    movie ? (currentEpisode ? `${movie.name} - ${currentEpisode.name}` : movie.name) : null
+  );
+
+  useEffect(() => {
+    if (!lightsOut) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightsOut(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightsOut]);
+
+  useEffect(() => {
+    if (!shareToast) return;
+    const timer = window.setTimeout(() => setShareToast(null), 2600);
+    return () => window.clearTimeout(timer);
+  }, [shareToast]);
+
+  const handleShareTimestamp = useCallback(
+    async (seconds?: number) => {
+      if (!movie || !currentEpisode) return;
+      const targetSec = Math.max(
+        0,
+        Math.floor(seconds !== undefined ? seconds : latestTimeRef.current)
+      );
+      const url = `${window.location.origin}/watch/${movie.slug}/${currentEpisode.slug}?sv=${activeServerIndex}&t=${targetSec}`;
+
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(url);
+        } else {
+          const textarea = document.createElement('textarea');
+          textarea.value = url;
+          textarea.style.position = 'fixed';
+          textarea.style.opacity = '0';
+          document.body.appendChild(textarea);
+          textarea.select();
+          document.execCommand('copy');
+          document.body.removeChild(textarea);
+        }
+      } catch {
+        // Ignore clipboard errors; still show confirmation with formatted timestamp
+      }
+      setShareToast(`${t.player.shareCopiedPrefix} ${formatTime(targetSec)}`);
+    },
+    [movie, currentEpisode, activeServerIndex, t.player.shareCopiedPrefix]
+  );
 
   const goToEpisode = useCallback(
     (targetSlug: string, serverIdx = activeServerIndex) => {
@@ -127,6 +189,7 @@ export function WatchPage() {
 
   const handleProgress = useCallback(
     (time: number, dur: number) => {
+      latestTimeRef.current = time;
       if (!movie || !currentEpisode || !activeServer) return;
       saveProgress({
         slug: movie.slug,
@@ -193,6 +256,24 @@ export function WatchPage() {
   return (
     <main className="min-h-screen bg-[#090A0F] pt-20 pb-12">
       {loading && <BrandLoader variant="page-overlay" />}
+      {lightsOut &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            aria-hidden="true"
+            onClick={() => setLightsOut(false)}
+            className="fixed inset-0 z-[45] bg-black/92 cursor-pointer animate-fadeIn"
+          />,
+          document.body
+        )}
+      {shareToast &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed bottom-20 md:bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-full border border-emerald-400/30 bg-[#12151E]/95 px-4 py-2 text-xs sm:text-sm font-semibold text-emerald-300 shadow-2xl backdrop-blur-md animate-fadeIn">
+            {shareToast}
+          </div>,
+          document.body
+        )}
       <div className="mx-auto max-w-[1400px] px-4 sm:px-8">
         {/* Top bar */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -218,7 +299,33 @@ export function WatchPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setLightsOut((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                lightsOut
+                  ? 'border-amber-400/40 bg-amber-400/15 text-amber-200 hover:bg-amber-400/25'
+                  : 'border-white/20 bg-white/10 text-white hover:bg-white/20'
+              }`}
+            >
+              {lightsOut ? (
+                <LightbulbOff className="h-4 w-4" />
+              ) : (
+                <Lightbulb className="h-4 w-4" />
+              )}
+              <span>{lightsOut ? t.watch.lightsOn : t.watch.lightsOut}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleShareTimestamp()}
+              className="inline-flex items-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/20 cursor-pointer"
+            >
+              <Share2 className="h-4 w-4" />
+              <span>{t.watch.shareBtn}</span>
+            </button>
+
             <button
               type="button"
               onClick={() => toggleMyList(movie)}
@@ -248,7 +355,7 @@ export function WatchPage() {
         </div>
 
         {/* Video Player with Subtle Cinema Ambient Glow */}
-        <div className="relative">
+        <div className={lightsOut ? 'relative z-[50]' : 'relative'}>
           <div
             aria-hidden="true"
             className="pointer-events-none absolute -inset-6 rounded-3xl bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.06),transparent_70%)]"
@@ -258,11 +365,15 @@ export function WatchPage() {
               <HlsPlayer
                 key={`${movie.slug}-${activeServerIndex}-${currentEpisode.slug}`}
                 m3u8Url={currentEpisode.link_m3u8}
+                embedUrl={currentEpisode.link_embed}
                 title={`${movie.name} - ${currentEpisode.name}`}
                 poster={getBackdropUrl(movie)}
                 initialTime={resumeTime}
                 hasNextEpisode={Boolean(nextEpisode)}
                 nextEpisodeName={nextEpisode?.name}
+                lightsOut={lightsOut}
+                onToggleLightsOut={() => setLightsOut((v) => !v)}
+                onShareTimestamp={handleShareTimestamp}
                 onProgress={handleProgress}
                 onNextEpisode={() => nextEpisode && goToEpisode(nextEpisode.slug)}
               />
@@ -316,6 +427,7 @@ export function WatchPage() {
             servers={servers}
             activeServerIndex={activeServerIndex}
             activeEpisodeSlug={currentEpisode?.slug}
+            watchedEpisodeSlugs={getWatchedEpisodes(movie.slug)}
             onServerChange={(srvIdx) => {
               const targetServer = servers[srvIdx];
               const currentNum = extractEpisodeNumber(
