@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Clock, Play, RotateCcw, Search, TrendingUp, X } from 'lucide-react';
@@ -44,22 +44,33 @@ export function NavbarSearch() {
   const [suggestionError, setSuggestionError] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
   const [activeIdx, setActiveIdx] = useState(-1);
+  const [mobileDropdownMaxH, setMobileDropdownMaxH] = useState<number | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const trendingLoadedRef = useRef(false);
   const ignoreSlashUntilRef = useRef(0);
+  const listTouchStartYRef = useRef<number | null>(null);
 
   const navigate = useNavigate();
   const location = useLocation();
   const { openMovieModal } = useMovieModal();
   const { t } = useLanguage();
 
+  const dismissKeyboard = useCallback(() => {
+    inputRef.current?.blur();
+    const active = document.activeElement as HTMLElement | null;
+    if (active && typeof active.blur === 'function') {
+      active.blur();
+    }
+  }, []);
+
   useEffect(() => {
     setDropdownOpen(false);
     setActiveIdx(-1);
     setSearchOpen(false);
-  }, [location.pathname, location.search]);
+    dismissKeyboard();
+  }, [location.pathname, location.search, dismissKeyboard]);
 
   useEffect(() => {
     if (searchOpen) {
@@ -72,14 +83,42 @@ export function NavbarSearch() {
       if (!containerRef.current?.contains(e.target as Node)) {
         setDropdownOpen(false);
         setActiveIdx(-1);
-        if (!query.trim()) {
+        dismissKeyboard();
+        if (window.innerWidth < 640 || !query.trim()) {
           setSearchOpen(false);
         }
       }
     };
     document.addEventListener('pointerdown', onPointerDown);
     return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [query]);
+  }, [query, dismissKeyboard]);
+
+  useEffect(() => {
+    if (!searchOpen || !dropdownOpen) {
+      setMobileDropdownMaxH(null);
+      return;
+    }
+
+    const updateHeight = () => {
+      if (window.innerWidth >= 640) {
+        setMobileDropdownMaxH(null);
+        return;
+      }
+      const vvHeight = window.visualViewport?.height ?? window.innerHeight;
+      setMobileDropdownMaxH(Math.max(180, Math.floor(vvHeight - 84)));
+    };
+
+    updateHeight();
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', updateHeight);
+    vv?.addEventListener('scroll', updateHeight);
+    window.addEventListener('resize', updateHeight);
+    return () => {
+      vv?.removeEventListener('resize', updateHeight);
+      vv?.removeEventListener('scroll', updateHeight);
+      window.removeEventListener('resize', updateHeight);
+    };
+  }, [searchOpen, dropdownOpen]);
 
   useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
@@ -207,7 +246,7 @@ export function NavbarSearch() {
     setDropdownOpen(false);
     setActiveIdx(-1);
     setSearchOpen(false);
-    inputRef.current?.blur();
+    dismissKeyboard();
   };
 
   const commitKeywordSearch = (term: string) => {
@@ -283,6 +322,10 @@ export function NavbarSearch() {
         createPortal(
           <div
             aria-hidden="true"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              closeSearch();
+            }}
             onClick={closeSearch}
             className="fixed inset-0 z-[39] bg-black/65 backdrop-blur-xs sm:hidden"
           />,
@@ -308,7 +351,9 @@ export function NavbarSearch() {
             <button
               type="button"
               onClick={() => {
-                if (searchOpen && !query.trim()) {
+                if (searchOpen && query.trim()) {
+                  commitKeywordSearch(query);
+                } else if (searchOpen) {
                   closeSearch();
                 } else {
                   setSearchOpen(true);
@@ -331,7 +376,13 @@ export function NavbarSearch() {
 
             <input
               ref={inputRef}
-              type="text"
+              type="search"
+              inputMode="search"
+              enterKeyHint="search"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               value={query}
               onFocus={() => {
                 setRecent(getRecentSearches());
@@ -346,7 +397,7 @@ export function NavbarSearch() {
               onChange={(e) => handleQueryChange(e.target.value)}
               placeholder={t.search.inputPlaceholder}
               aria-label={t.search.inputAria}
-              className={`ml-1.5 min-w-0 w-full bg-transparent text-base sm:text-sm text-white placeholder-neutral-500 outline-none ${
+              className={`ml-1.5 min-w-0 w-full bg-transparent text-base sm:text-sm text-white placeholder-neutral-500 outline-none [&::-webkit-search-cancel-button]:appearance-none ${
                 searchOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
               }`}
             />
@@ -364,12 +415,7 @@ export function NavbarSearch() {
                 className="ml-1 shrink-0 text-neutral-400 hover:text-white cursor-pointer"
               >
                 <X className="h-4 w-4" />
-                {!searchOpen && (
-                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
-                  /
-                </span>
-              )}
-            </button>
+              </button>
             )}
           </form>
 
@@ -380,11 +426,6 @@ export function NavbarSearch() {
               className="shrink-0 rounded-md px-2 py-1.5 text-xs font-semibold text-neutral-300 hover:bg-white/10 hover:text-white sm:hidden cursor-pointer"
             >
               {t.search.close}
-              {!searchOpen && (
-                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
-                  /
-                </span>
-              )}
             </button>
           )}
         </div>
@@ -393,10 +434,24 @@ export function NavbarSearch() {
           <div
             role="listbox"
             aria-label={t.search.listboxAria}
+            style={mobileDropdownMaxH ? { maxHeight: `${mobileDropdownMaxH}px` } : undefined}
             className="fixed inset-x-2.5 top-[4.5rem] z-50 flex max-h-[calc(100dvh-5.25rem)] flex-col overflow-hidden rounded-xl border border-white/12 bg-[#12151E]/98 shadow-[0_24px_60px_rgba(0,0,0,0.9)] backdrop-blur-xl animate-fadeIn sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[min(calc(100vw-6rem),420px)] lg:w-[420px] sm:max-h-[min(78vh,600px)]"
           >
             {!trimmedQuery ? (
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3.5 space-y-4">
+              <div
+                onTouchStart={(e) => {
+                  listTouchStartYRef.current = e.touches[0]?.clientY ?? null;
+                }}
+                onTouchMove={(e) => {
+                  const startY = listTouchStartYRef.current;
+                  const curY = e.touches[0]?.clientY;
+                  if (startY !== null && curY !== undefined && Math.abs(curY - startY) > 8) {
+                    listTouchStartYRef.current = null;
+                    dismissKeyboard();
+                  }
+                }}
+                className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3.5 space-y-4"
+              >
                 {recent.length > 0 && (
                   <div>
                     <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
@@ -410,12 +465,7 @@ export function NavbarSearch() {
                         className="text-[11px] font-medium normal-case text-neutral-400 hover:text-white cursor-pointer"
                       >
                         {t.search.clearAll}
-                        {!searchOpen && (
-                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
-                  /
-                </span>
-              )}
-            </button>
+                      </button>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {recent.map((term) => (
@@ -429,12 +479,7 @@ export function NavbarSearch() {
                             className="truncate py-1 pl-2.5 pr-1.5 font-medium cursor-pointer"
                           >
                             {term}
-                            {!searchOpen && (
-                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
-                  /
-                </span>
-              )}
-            </button>
+                          </button>
                           <button
                             type="button"
                             onClick={() => setRecent(removeRecentSearch(term))}
@@ -442,12 +487,7 @@ export function NavbarSearch() {
                             className="shrink-0 pr-2 py-1 text-neutral-400 hover:text-white cursor-pointer"
                           >
                             <X className="h-3 w-3" />
-                            {!searchOpen && (
-                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
-                  /
-                </span>
-              )}
-            </button>
+                          </button>
                         </div>
                       ))}
                     </div>
@@ -467,12 +507,7 @@ export function NavbarSearch() {
                         className="max-w-full truncate rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-neutral-200 transition-colors hover:border-white/25 hover:bg-white/10 hover:text-white cursor-pointer"
                       >
                         {kw}
-                        {!searchOpen && (
-                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
-                  /
-                </span>
-              )}
-            </button>
+                      </button>
                     ))}
                   </div>
                 </div>
@@ -525,12 +560,7 @@ export function NavbarSearch() {
                               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-white opacity-80 transition group-hover:bg-white group-hover:text-black group-hover:opacity-100 cursor-pointer"
                             >
                               <Play className="h-3.5 w-3.5 fill-current translate-x-[0.5px]" />
-                              {!searchOpen && (
-                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
-                  /
-                </span>
-              )}
-            </button>
+                            </button>
                           </div>
                         );
                       })}
@@ -540,7 +570,20 @@ export function NavbarSearch() {
               </div>
             ) : (
               <div className="flex min-h-0 flex-1 flex-col">
-                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2.5">
+                <div
+                  onTouchStart={(e) => {
+                    listTouchStartYRef.current = e.touches[0]?.clientY ?? null;
+                  }}
+                  onTouchMove={(e) => {
+                    const startY = listTouchStartYRef.current;
+                    const curY = e.touches[0]?.clientY;
+                    if (startY !== null && curY !== undefined && Math.abs(curY - startY) > 8) {
+                      listTouchStartYRef.current = null;
+                      dismissKeyboard();
+                    }
+                  }}
+                  className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2.5"
+                >
                   {trimmedQuery.length === 1 ? (
                     localSingleCharMatches.length > 0 ? (
                       <div className="space-y-1">
@@ -585,12 +628,7 @@ export function NavbarSearch() {
                                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-white opacity-80 transition group-hover:bg-white group-hover:text-black group-hover:opacity-100 cursor-pointer"
                               >
                                 <Play className="h-3.5 w-3.5 fill-current translate-x-[0.5px]" />
-                                {!searchOpen && (
-                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
-                  /
-                </span>
-              )}
-            </button>
+                              </button>
                             </div>
                           );
                         })}
@@ -622,12 +660,7 @@ export function NavbarSearch() {
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
                         <span>{t.search.retry}</span>
-                        {!searchOpen && (
-                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
-                  /
-                </span>
-              )}
-            </button>
+                      </button>
                     </div>
                   ) : suggestions.length === 0 ? (
                     <div className="py-8 text-center text-xs text-neutral-400">
@@ -684,12 +717,7 @@ export function NavbarSearch() {
                               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-white opacity-80 transition group-hover:bg-white group-hover:text-black group-hover:opacity-100 cursor-pointer"
                             >
                               <Play className="h-3.5 w-3.5 fill-current translate-x-[0.5px]" />
-                              {!searchOpen && (
-                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
-                  /
-                </span>
-              )}
-            </button>
+                            </button>
                           </div>
                         );
                       })}
@@ -706,12 +734,7 @@ export function NavbarSearch() {
                   <span className="truncate">
                     {t.search.viewAllResults} "{trimmedQuery}"
                   </span>
-                  {!searchOpen && (
-                <span className="hidden xl:inline-flex items-center rounded border border-white/15 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400">
-                  /
-                </span>
-              )}
-            </button>
+                </button>
               </div>
             )}
           </div>

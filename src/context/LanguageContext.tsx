@@ -57,6 +57,7 @@ const VI = {
     fromHistorySuffix: 'khỏi lịch sử',
     searchError: 'Lỗi tìm kiếm',
     shortcutHint: 'Phím tắt: / hoặc Ctrl+K',
+    submitBtn: 'Tìm',
   },
   hero: {
     playNow: 'Phát ngay',
@@ -485,6 +486,7 @@ const EN: Translations = {
     fromHistorySuffix: 'from history',
     searchError: 'Search error',
     shortcutHint: 'Shortcut: / or Ctrl+K',
+    submitBtn: 'Search',
   },
   hero: {
     playNow: 'Play now',

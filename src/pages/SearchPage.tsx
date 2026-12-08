@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Clock, RotateCcw, Search, X } from 'lucide-react';
 import { BrandLoader } from '../components/BrandLoader';
@@ -26,6 +26,8 @@ export function SearchPage() {
   const [recommended, setRecommended] = useState<MovieItem[]>([]);
   const [loadingRecs, setLoadingRecs] = useState(true);
   const [retryNonce, setRetryNonce] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const touchStartYRef = useRef<number | null>(null);
   const { t } = useLanguage();
   useDocumentTitle(
     initialQ.trim() ? `${t.search.pageTitle}: "${initialQ.trim()}"` : t.search.pageTitle
@@ -34,6 +36,27 @@ export function SearchPage() {
   useEffect(() => {
     setInput(initialQ);
   }, [initialQ]);
+
+  useEffect(() => {
+    const onTouchStart = (e: TouchEvent) => {
+      touchStartYRef.current = e.touches[0]?.clientY ?? null;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (document.activeElement !== inputRef.current) return;
+      const startY = touchStartYRef.current;
+      const curY = e.touches[0]?.clientY;
+      if (startY !== null && curY !== undefined && Math.abs(curY - startY) > 10) {
+        touchStartYRef.current = null;
+        inputRef.current?.blur();
+      }
+    };
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    return () => {
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -92,10 +115,10 @@ export function SearchPage() {
     };
   }, [initialQ, t.search.searchError, retryNonce]);
 
-  const applyKeyword = (kw: string, saveToRecent = false) => {
+  const applyKeyword = (kw: string, saveToRecent = false, replaceHistory = false) => {
     setInput(kw);
     const trimmed = kw.trim();
-    setSearchParams(trimmed ? { q: trimmed } : {});
+    setSearchParams(trimmed ? { q: trimmed } : {}, { replace: replaceHistory });
     if (saveToRecent && trimmed) {
       setRecent(addRecentSearch(trimmed));
     }
@@ -103,29 +126,40 @@ export function SearchPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    applyKeyword(input, true);
+    applyKeyword(input, true, false);
+    inputRef.current?.blur();
   };
 
   return (
-    <main className="mx-auto min-h-screen max-w-[1600px] px-4 pt-24 pb-12 sm:px-8 lg:px-12">
+    <main className="mx-auto min-h-screen max-w-[1600px] px-4 pt-24 pb-24 md:pb-12 sm:px-8 lg:px-12">
       <div className="mb-8 max-w-3xl">
         <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
           {t.search.pageTitle}
         </h1>
         <form onSubmit={handleSubmit} className="mt-4 flex gap-2">
-          <div className="relative flex-1">
+          <div className="relative flex-1 min-w-0">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-neutral-400" />
             <input
-              type="text"
+              ref={inputRef}
+              type="search"
+              inputMode="search"
+              enterKeyHint="search"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               value={input}
-              onChange={(e) => applyKeyword(e.target.value)}
+              onChange={(e) => applyKeyword(e.target.value, false, true)}
               placeholder={t.search.searchPlaceholder}
-              className="w-full rounded-lg border border-white/15 bg-[#11131A] py-3 pl-11 pr-10 text-sm sm:text-base text-white placeholder-neutral-500 outline-none focus:border-white/40"
+              className="w-full rounded-lg border border-white/15 bg-[#11131A] py-3 pl-11 pr-10 text-base text-white placeholder-neutral-500 outline-none focus:border-white/40 [&::-webkit-search-cancel-button]:appearance-none"
             />
             {input && (
               <button
                 type="button"
-                onClick={() => applyKeyword('')}
+                onClick={() => {
+                  applyKeyword('', false, true);
+                  inputRef.current?.focus();
+                }}
                 aria-label={t.search.clear}
                 className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 text-neutral-400 hover:bg-white/10 hover:text-white cursor-pointer"
               >
@@ -133,6 +167,12 @@ export function SearchPage() {
               </button>
             )}
           </div>
+          <button
+            type="submit"
+            className="shrink-0 rounded-lg bg-white px-4 py-3 text-sm font-bold text-black hover:bg-neutral-200 transition cursor-pointer"
+          >
+            {t.search.submitBtn}
+          </button>
         </form>
 
         {recent.length > 0 && (
@@ -148,7 +188,10 @@ export function SearchPage() {
               >
                 <button
                   type="button"
-                  onClick={() => applyKeyword(term, true)}
+                  onClick={() => {
+                    applyKeyword(term, true, false);
+                    inputRef.current?.blur();
+                  }}
                   className="py-1 pl-3 pr-1.5 font-medium cursor-pointer"
                 >
                   {term}
@@ -179,7 +222,10 @@ export function SearchPage() {
             <button
               key={kw}
               type="button"
-              onClick={() => applyKeyword(kw, true)}
+              onClick={() => {
+                applyKeyword(kw, true, false);
+                inputRef.current?.blur();
+              }}
               className="rounded-md border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-neutral-300 transition-colors hover:border-white/25 hover:bg-white/10 hover:text-white cursor-pointer"
             >
               {kw}
