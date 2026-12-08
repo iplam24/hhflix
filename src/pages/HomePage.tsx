@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { ContinueWatchingRow } from '../components/ContinueWatchingRow';
+import { ForYouRow } from '../components/ForYouRow';
 import { HeroBillboard } from '../components/HeroBillboard';
 import { MovieRow } from '../components/MovieRow';
 import { useLanguage } from '../context/LanguageContext';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useInView } from '../hooks/useInView';
+import { useWatchHistory } from '../hooks/useWatchHistory';
 import { fetchMovieList, type MovieQueryParams } from '../services/kkphim';
 import type { MovieItem } from '../types/movie';
 
@@ -73,7 +75,14 @@ export function HomePage() {
   const [singleMovies, setSingleMovies] = useState<RowState>(initialRow);
   const [donghua, setDonghua] = useState<RowState>(initialRow);
   const { t } = useLanguage();
+  const { checkUpdatesFromList } = useWatchHistory();
   useDocumentTitle(null);
+
+  useEffect(() => {
+    if (latest.items.length > 0) {
+      checkUpdatesFromList(latest.items);
+    }
+  }, [latest.items, checkUpdatesFromList]);
 
   useEffect(() => {
     let cancelled = false;
@@ -127,6 +136,7 @@ export function HomePage() {
 
       <div className="relative z-20 -mt-6 sm:-mt-8 space-y-2 pb-6">
         <ContinueWatchingRow />
+        <ForYouRow />
 
         <MovieRow
           title={t.rows.top10Latest}

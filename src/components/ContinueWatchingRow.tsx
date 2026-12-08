@@ -6,7 +6,7 @@ import { useWatchHistory } from '../hooks/useWatchHistory';
 import { formatTime, resolveImageUrl } from '../utils/format';
 
 export function ContinueWatchingRow() {
-  const { history, removeProgress } = useWatchHistory();
+  const { history, removeProgress, newEpisodeAlerts } = useWatchHistory();
   const { t } = useLanguage();
   const navigate = useNavigate();
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -49,6 +49,7 @@ export function ContinueWatchingRow() {
         >
           {history.map((item) => {
             const imgSrc = resolveImageUrl(item.thumb_url || item.poster_url);
+            const epAlert = newEpisodeAlerts[item.slug];
             const pct =
               item.duration > 0
                 ? Math.min(100, Math.max(4, Math.round((item.currentTime / item.duration) * 100)))
@@ -69,6 +70,12 @@ export function ContinueWatchingRow() {
                   />
                 )}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/30 to-black/15" />
+
+                {epAlert && (
+                  <span className="absolute top-2 left-2 z-20 rounded bg-emerald-500 px-2 py-0.5 text-[10px] font-extrabold text-black shadow">
+                    {t.rows.newEpisodeBadge} • {epAlert.latestLabel}
+                  </span>
+                )}
 
                 <button
                   type="button"

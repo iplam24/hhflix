@@ -6,7 +6,7 @@ import { useMyList } from '../hooks/useMyList';
 export function MobileBottomNav() {
   const { pathname } = useLocation();
   const { t } = useLanguage();
-  const { myList } = useMyList();
+  const { myList, newEpisodeCount } = useMyList();
 
   const tabs = [
     { to: '/', label: t.nav.bottomHome, icon: Home, active: pathname === '/' },
@@ -47,7 +47,11 @@ export function MobileBottomNav() {
               )}
               <span className="relative">
                 <Icon className="h-5 w-5" />
-                {tab.badge && tab.badge > 0 ? (
+                {tab.to === '/my-list' && newEpisodeCount > 0 ? (
+                  <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-500 px-1 text-[9px] font-extrabold text-black">
+                    +{newEpisodeCount > 9 ? '9+' : newEpisodeCount}
+                  </span>
+                ) : tab.badge && tab.badge > 0 ? (
                   <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-white px-1 text-[9px] font-bold text-black">
                     {tab.badge > 99 ? '99+' : tab.badge}
                   </span>

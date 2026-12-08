@@ -11,7 +11,7 @@ export function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
-  const { myList } = useMyList();
+  const { myList, newEpisodeCount } = useMyList();
   const { lang, toggleLang, t } = useLanguage();
 
   useEffect(() => {
@@ -104,6 +104,11 @@ export function Navbar() {
                   {myList.length}
                 </span>
               )}
+              {newEpisodeCount > 0 && (
+                <span className="ml-1 rounded bg-emerald-500 px-1.5 py-0.5 text-[10px] font-extrabold text-black">
+                  +{newEpisodeCount}
+                </span>
+              )}
             </NavLink>
             <NavLink to="/policy" className={navLinkClass}>
               {t.nav.policy}
@@ -178,9 +183,16 @@ export function Navbar() {
             </Link>
             <Link
               to="/my-list"
-              className="py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
+              className="inline-flex items-center gap-2 py-1.5 text-sm font-medium text-neutral-200 hover:text-white"
             >
-              {t.nav.myListFull} ({myList.length})
+              <span>
+                {t.nav.myListFull} ({myList.length})
+              </span>
+              {newEpisodeCount > 0 && (
+                <span className="rounded bg-emerald-500 px-1.5 py-0.5 text-[10px] font-extrabold text-black">
+                  +{newEpisodeCount}
+                </span>
+              )}
             </Link>
             <Link
               to="/policy"

@@ -46,6 +46,8 @@ export function MyListPage() {
     watchStats,
     clearWatchStats,
     totalWatchedEpisodes,
+    newEpisodeAlerts,
+    newEpisodeCount,
   } = useWatchHistory();
   const { t, lang } = useLanguage();
   useDocumentTitle(t.myList.title);
@@ -176,6 +178,16 @@ export function MyListPage() {
         </div>
       </div>
 
+      {newEpisodeCount > 0 && tab !== 'stats' && (
+        <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs sm:text-sm font-semibold text-emerald-200">
+          <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+          <span>
+            {t.myList.newUpdatesBannerPrefix} <strong>{newEpisodeCount}</strong>{' '}
+            {t.myList.newUpdatesBannerSuffix}
+          </span>
+        </div>
+      )}
+
       {tab === 'list' ? (
         myList.length === 0 ? (
           <div className="rounded-xl border border-white/10 bg-[#11131A] py-16 text-center">
@@ -190,33 +202,41 @@ export function MyListPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {myList.map((item) => (
-              <div key={item.slug} className="relative group/saved [&>div]:w-full">
-                <MovieCard
-                  movie={{
-                    _id: item.slug,
-                    slug: item.slug,
-                    name: item.name,
-                    origin_name: item.origin_name,
-                    type: 'movie',
-                    thumb_url: item.thumb_url,
-                    poster_url: item.poster_url,
-                    year: item.year,
-                    quality: item.quality,
-                    episode_current: item.episode_current,
-                    lang: item.lang,
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => removeFromMyList(item.slug)}
-                  title={t.myList.removeFromList}
-                  className="absolute top-2 left-2 z-30 flex h-7 w-7 items-center justify-center rounded-full bg-black/80 text-neutral-300 opacity-0 transition-opacity hover:bg-white hover:text-black group-hover/saved:opacity-100 cursor-pointer"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            ))}
+            {myList.map((item) => {
+              const epAlert = newEpisodeAlerts[item.slug];
+              return (
+                <div key={item.slug} className="relative group/saved [&>div]:w-full">
+                  <MovieCard
+                    movie={{
+                      _id: item.slug,
+                      slug: item.slug,
+                      name: item.name,
+                      origin_name: item.origin_name,
+                      type: 'movie',
+                      thumb_url: item.thumb_url,
+                      poster_url: item.poster_url,
+                      year: item.year,
+                      quality: item.quality,
+                      episode_current: epAlert?.latestLabel || item.episode_current,
+                      lang: item.lang,
+                    }}
+                  />
+                  {epAlert && (
+                    <span className="pointer-events-none absolute top-2 right-2 z-20 rounded bg-emerald-500 px-2 py-0.5 text-[10px] font-extrabold text-black shadow">
+                      {t.rows.newEpisodeBadge} • {epAlert.latestLabel}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => removeFromMyList(item.slug)}
+                    title={t.myList.removeFromList}
+                    className="absolute top-2 left-2 z-30 flex h-7 w-7 items-center justify-center rounded-full bg-black/80 text-neutral-300 opacity-0 transition-opacity hover:bg-white hover:text-black group-hover/saved:opacity-100 cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              );
+            })}
           </div>
         )
       ) : tab === 'history' ? (
@@ -246,6 +266,7 @@ export function MyListPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
               {history.map((item) => {
                 const imgSrc = resolveImageUrl(item.thumb_url || item.poster_url);
+                const epAlert = newEpisodeAlerts[item.slug];
                 const pct =
                   item.duration > 0
                     ? Math.min(100, Math.max(4, Math.round((item.currentTime / item.duration) * 100)))
@@ -264,6 +285,12 @@ export function MyListPage() {
                       />
                     )}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/30 to-black/15" />
+
+                    {epAlert && (
+                      <span className="pointer-events-none absolute top-2 left-2 z-20 rounded bg-emerald-500 px-2 py-0.5 text-[10px] font-extrabold text-black shadow">
+                        {t.rows.newEpisodeBadge} • {epAlert.latestLabel}
+                      </span>
+                    )}
 
                     <button
                       type="button"

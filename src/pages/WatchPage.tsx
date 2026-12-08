@@ -45,8 +45,19 @@ export function WatchPage() {
   const latestTimeRef = useRef(0);
 
   const { isInMyList, toggleMyList } = useMyList();
-  const { getProgress, saveProgress, getWatchedEpisodes, recordWatchTime } = useWatchHistory();
+  const {
+    getProgress,
+    saveProgress,
+    getWatchedEpisodes,
+    recordWatchTime,
+    markUpdateSeen,
+  } = useWatchHistory();
   const { t, lang } = useLanguage();
+
+  useEffect(() => {
+    if (!movie?.slug) return;
+    markUpdateSeen(movie.slug, movie.episode_current);
+  }, [movie?.slug, movie?.episode_current, markUpdateSeen]);
 
   useEffect(() => {
     if (!slug) return;

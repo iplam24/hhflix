@@ -6,6 +6,7 @@ import {
   FastForward,
   Lightbulb,
   LightbulbOff,
+  Lock,
   Maximize,
   Minimize,
   Moon,
@@ -16,6 +17,8 @@ import {
   RotateCw,
   Settings,
   Share2,
+  Sun,
+  Unlock,
   Volume2,
   VolumeX,
   X,
@@ -125,6 +128,15 @@ export function HlsPlayer({
   const preloadedNextRef = useRef('');
   const preloadAbortRef = useRef<AbortController | null>(null);
   const preconnectLinkRef = useRef<HTMLLinkElement | null>(null);
+  const lockHintTimerRef = useRef<number | null>(null);
+  const swipeGestureRef = useRef<{
+    axis: 'none' | 'vertical' | 'horizontal';
+    side: 'left' | 'right';
+    startX: number;
+    startY: number;
+    startValue: number;
+    allowed: boolean;
+  } | null>(null);
 
   const lockLandscapeOrientation = useCallback(async () => {
     const isMobileLike =
@@ -197,6 +209,13 @@ export function HlsPlayer({
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
   const [sleepNotice, setSleepNotice] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [isLocked, setIsLocked] = useState(false);
+  const [lockHintVisible, setLockHintVisible] = useState(false);
+  const [isPip, setIsPip] = useState(false);
+  const [brightness, setBrightness] = useState(1);
+  const [swipeHud, setSwipeHud] = useState<{ kind: 'brightness' | 'volume'; value: number } | null>(
+    null
+  );
 
   // Reset mode when source changes
   useEffect(() => {
@@ -213,6 +232,9 @@ export function HlsPlayer({
     setLevels([]);
     setCurrentLevel(-1);
     setDetectedRes(null);
+    setIsLocked(false);
+    setLockHintVisible(false);
+    setSwipeHud(null);
     initialSeekRef.current = initialTime;
     hasAppliedInitialSeekRef.current = false;
     preloadedNextRef.current = '';
@@ -519,10 +541,38 @@ export function HlsPlayer({
     return () => window.clearTimeout(timer);
   }, [touchSeekOverlay]);
 
+  const flashLockHint = useCallback(() => {
+    setLockHintVisible(true);
+    if (lockHintTimerRef.current) window.clearTimeout(lockHintTimerRef.current);
+    lockHintTimerRef.current = window.setTimeout(() => {
+      setLockHintVisible(false);
+    }, 2600);
+  }, []);
+
+  useEffect(() => {
+    if (!swipeHud) return;
+    const timer = window.setTimeout(() => setSwipeHud(null), 800);
+    return () => window.clearTimeout(timer);
+  }, [swipeHud]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const onEnter = () => setIsPip(true);
+    const onLeave = () => setIsPip(false);
+    video.addEventListener('enterpictureinpicture', onEnter);
+    video.addEventListener('leavepictureinpicture', onLeave);
+    return () => {
+      video.removeEventListener('enterpictureinpicture', onEnter);
+      video.removeEventListener('leavepictureinpicture', onLeave);
+    };
+  }, [mode, m3u8Url]);
+
   useEffect(() => {
     return () => {
       if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
       if (singleTapTimerRef.current) window.clearTimeout(singleTapTimerRef.current);
+      if (lockHintTimerRef.current) window.clearTimeout(lockHintTimerRef.current);
     };
   }, []);
 
@@ -692,7 +742,7 @@ export function HlsPlayer({
   useEffect(() => {
     if (mode !== 'hls') return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (isLocked || e.ctrlKey || e.metaKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -720,7 +770,7 @@ export function HlsPlayer({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mode, togglePlay, seekBy, toggleMute, toggleFullscreen]);
+  }, [mode, isLocked, togglePlay, seekBy, toggleMute, toggleFullscreen]);
 
   // Next episode countdown timer
   useEffect(() => {
@@ -752,14 +802,43 @@ export function HlsPlayer({
     setSettingsOpen(false);
   };
 
+  const canPip =
+    typeof document !== 'undefined' &&
+    (Boolean(document.pictureInPictureEnabled) ||
+      Boolean(
+        (
+          videoRef.current as
+            | (HTMLVideoElement & { webkitSupportsPresentationMode?: (m: string) => boolean })
+            | null
+        )?.webkitSupportsPresentationMode?.('picture-in-picture')
+      ));
+
   const handlePip = async () => {
-    const video = videoRef.current;
-    if (!video || !document.pictureInPictureEnabled) return;
+    const video = videoRef.current as
+      | (HTMLVideoElement & {
+          webkitSupportsPresentationMode?: (m: string) => boolean;
+          webkitPresentationMode?: string;
+          webkitSetPresentationMode?: (m: 'inline' | 'picture-in-picture' | 'fullscreen') => void;
+        })
+      | null;
+    if (!video) return;
     try {
-      if (document.pictureInPictureElement) {
-        await document.exitPictureInPicture();
-      } else {
-        await video.requestPictureInPicture();
+      if (document.pictureInPictureEnabled) {
+        if (document.pictureInPictureElement) {
+          await document.exitPictureInPicture();
+        } else {
+          await video.requestPictureInPicture();
+        }
+        return;
+      }
+      if (
+        typeof video.webkitSupportsPresentationMode === 'function' &&
+        video.webkitSupportsPresentationMode('picture-in-picture') &&
+        typeof video.webkitSetPresentationMode === 'function'
+      ) {
+        video.webkitSetPresentationMode(
+          video.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture'
+        );
       }
     } catch {
       // Ignore PiP failure
@@ -866,7 +945,20 @@ export function HlsPlayer({
               }}
               onPointerDown={(e) => {
                 if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+                if (isLocked) return;
                 suppressClickUntilRef.current = Date.now() + 650;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
+                const side: 'left' | 'right' = ratio < 0.5 ? 'left' : 'right';
+                const allowed = isFullscreen || ratio < 0.28 || ratio > 0.72;
+                swipeGestureRef.current = {
+                  axis: 'none',
+                  side,
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  startValue: side === 'left' ? brightness : muted ? 0 : volume,
+                  allowed,
+                };
                 touchStartRef.current = { x: e.clientX, y: e.clientY, time: Date.now() };
                 if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
                 longPressTimerRef.current = window.setTimeout(() => {
@@ -880,8 +972,49 @@ export function HlsPlayer({
                 }, 380);
               }}
               onPointerMove={(e) => {
-                if ((e.pointerType !== 'touch' && e.pointerType !== 'pen') || !touchStartRef.current)
-                  return;
+                if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+                const g = swipeGestureRef.current;
+                if (g && g.allowed) {
+                  const dx = e.clientX - g.startX;
+                  const dy = e.clientY - g.startY;
+                  if (g.axis === 'none' && Math.hypot(dx, dy) > 14) {
+                    if (Math.abs(dy) > Math.abs(dx) * 1.2) {
+                      g.axis = 'vertical';
+                      if (longPressTimerRef.current) {
+                        window.clearTimeout(longPressTimerRef.current);
+                        longPressTimerRef.current = null;
+                      }
+                      touchStartRef.current = null;
+                      try {
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                      } catch {
+                        // Ignore capture errors
+                      }
+                    } else {
+                      g.axis = 'horizontal';
+                    }
+                  }
+                  if (g.axis === 'vertical') {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const delta = (g.startY - e.clientY) / Math.max(130, rect.height * 0.72);
+                    if (g.side === 'left') {
+                      const nextB = Math.min(1, Math.max(0.3, g.startValue + delta));
+                      setBrightness(nextB);
+                      setSwipeHud({ kind: 'brightness', value: Math.round(nextB * 100) });
+                    } else {
+                      const nextV = Math.min(1, Math.max(0, g.startValue + delta));
+                      if (videoRef.current) {
+                        videoRef.current.volume = nextV;
+                        videoRef.current.muted = nextV === 0;
+                      }
+                      setVolume(nextV);
+                      setMuted(nextV === 0);
+                      setSwipeHud({ kind: 'volume', value: Math.round(nextV * 100) });
+                    }
+                    return;
+                  }
+                }
+                if (!touchStartRef.current) return;
                 const dist = Math.hypot(
                   e.clientX - touchStartRef.current.x,
                   e.clientY - touchStartRef.current.y
@@ -893,6 +1026,20 @@ export function HlsPlayer({
               }}
               onPointerUp={(e) => {
                 if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+                if (swipeGestureRef.current?.axis === 'vertical') {
+                  swipeGestureRef.current = null;
+                  touchStartRef.current = null;
+                  suppressClickUntilRef.current = Date.now() + 650;
+                  try {
+                    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                      e.currentTarget.releasePointerCapture(e.pointerId);
+                    }
+                  } catch {
+                    // Ignore release errors
+                  }
+                  return;
+                }
+                swipeGestureRef.current = null;
                 if (longPressTimerRef.current) {
                   window.clearTimeout(longPressTimerRef.current);
                   longPressTimerRef.current = null;
@@ -962,6 +1109,14 @@ export function HlsPlayer({
               onPointerCancel={(e) => {
                 if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
                 suppressClickUntilRef.current = Date.now() + 650;
+                swipeGestureRef.current = null;
+                try {
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                  }
+                } catch {
+                  // Ignore release errors
+                }
                 if (longPressTimerRef.current) {
                   window.clearTimeout(longPressTimerRef.current);
                   longPressTimerRef.current = null;
@@ -1105,8 +1260,78 @@ export function HlsPlayer({
                 }
               }}
               style={{ filter: activePictureConfig.filter }}
-              className="h-full w-full cursor-pointer bg-black object-contain"
+              className={`h-full w-full cursor-pointer bg-black object-contain ${
+                isFullscreen || isLocked ? 'touch-none' : 'touch-manipulation'
+              }`}
             />
+
+            {/* Brightness Dim Overlay (left vertical swipe) */}
+            {brightness < 0.99 && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-10 bg-black"
+                style={{ opacity: Number((1 - brightness).toFixed(2)) }}
+              />
+            )}
+
+            {/* Vertical Swipe Brightness / Volume HUD */}
+            {swipeHud && (
+              <div className="pointer-events-none absolute top-1/2 left-1/2 z-25 -translate-x-1/2 -translate-y-1/2 rounded-xl border border-white/15 bg-black/80 px-4 py-3 text-white shadow-2xl backdrop-blur-md">
+                <div className="flex items-center justify-center gap-2 text-xs font-bold">
+                  {swipeHud.kind === 'brightness' ? (
+                    <Sun className="h-4 w-4 text-amber-400" />
+                  ) : swipeHud.value === 0 ? (
+                    <VolumeX className="h-4 w-4 text-neutral-400" />
+                  ) : (
+                    <Volume2 className="h-4 w-4 text-sky-400" />
+                  )}
+                  <span>
+                    {swipeHud.kind === 'brightness'
+                      ? t.player.brightnessLabel
+                      : t.player.volumeLabel}{' '}
+                    {swipeHud.value}%
+                  </span>
+                </div>
+                <div className="mt-2 h-1.5 w-24 overflow-hidden rounded-full bg-white/20">
+                  <div
+                    className={`h-full rounded-full ${
+                      swipeHud.kind === 'brightness' ? 'bg-amber-400' : 'bg-sky-400'
+                    }`}
+                    style={{ width: `${swipeHud.value}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Touch Screen Lock Shield & Unlock Button */}
+            {isLocked && (
+              <div onClick={flashLockHint} className="absolute inset-0 z-30 touch-none">
+                {lockHintVisible && (
+                  <div className="absolute top-3 left-3 sm:top-5 sm:left-5 flex flex-wrap items-center gap-2 animate-fadeIn">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsLocked(false);
+                        setLockHintVisible(false);
+                        if (lockHintTimerRef.current) {
+                          window.clearTimeout(lockHintTimerRef.current);
+                          lockHintTimerRef.current = null;
+                        }
+                        scheduleHideControls();
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black/85 px-3.5 py-1.5 text-xs font-bold text-white shadow-xl backdrop-blur-md hover:bg-white hover:text-black cursor-pointer"
+                    >
+                      <Unlock className="h-3.5 w-3.5" />
+                      <span>{t.player.unlockControls}</span>
+                    </button>
+                    <span className="hidden sm:inline-block rounded-full bg-black/75 px-3 py-1 text-[11px] font-medium text-neutral-200 backdrop-blur-md">
+                      {t.player.lockedHint}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Buffering Spinner */}
             {buffering && !errorMsg && (
@@ -1184,7 +1409,7 @@ export function HlsPlayer({
             )}
 
             {/* Center big play overlay when paused */}
-            {!playing && !buffering && !errorMsg && nextCountdown === null && (
+            {!playing && !buffering && !errorMsg && nextCountdown === null && !isLocked && (
               <button
                 type="button"
                 onClick={togglePlay}
@@ -1271,7 +1496,7 @@ export function HlsPlayer({
             {/* Player Control Bar */}
             <div
               className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-2.5 sm:px-5 pt-8 sm:pt-10 pb-2 sm:pb-3 transition-opacity duration-300 ${
-                controlsVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                controlsVisible && !isLocked ? 'opacity-100' : 'opacity-0 pointer-events-none'
               }`}
             >
               {/* Seek timeline */}
@@ -1307,7 +1532,7 @@ export function HlsPlayer({
               </div>
 
               <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0 flex items-center gap-2 sm:gap-3.5">
+                <div className="min-w-0 flex items-center gap-1.5 sm:gap-3">
                   <button
                     type="button"
                     onClick={togglePlay}
@@ -1348,9 +1573,9 @@ export function HlsPlayer({
                       className="shrink-0 text-neutral-200 hover:text-white transition cursor-pointer"
                     >
                       {muted || volume === 0 ? (
-                        <VolumeX className="h-5 w-5" />
+                        <VolumeX className="h-4 w-4 sm:h-5 sm:w-5" />
                       ) : (
-                        <Volume2 className="h-5 w-5" />
+                        <Volume2 className="h-4 w-4 sm:h-5 sm:w-5" />
                       )}
                     </button>
                     <input
@@ -1378,7 +1603,7 @@ export function HlsPlayer({
                   </span>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1 sm:gap-2.5">
+                <div className="flex shrink-0 items-center gap-1 sm:gap-2">
                   <span className="hidden xl:inline-block max-w-[220px] truncate text-xs font-medium text-neutral-300">
                     {title}
                   </span>
@@ -1459,9 +1684,24 @@ export function HlsPlayer({
 
                   <button
                     type="button"
+                    onClick={() => {
+                      setIsLocked(true);
+                      setSettingsOpen(false);
+                      setControlsVisible(false);
+                      flashLockHint();
+                    }}
+                    title={t.player.lockControls}
+                    aria-label={t.player.lockControls}
+                    className="inline-flex shrink-0 items-center justify-center rounded p-1 text-neutral-200 hover:bg-white/15 hover:text-white cursor-pointer"
+                  >
+                    <Lock className="h-4 w-4" />
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => setSettingsOpen((v) => !v)}
                     title={t.player.settingsTitle}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded p-1.5 sm:px-2 sm:py-1 text-xs font-semibold text-neutral-200 hover:bg-white/15 cursor-pointer"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded p-1 sm:px-2 sm:py-1 text-xs font-semibold text-neutral-200 hover:bg-white/15 cursor-pointer"
                   >
                     <Settings className="h-4 w-4" />
                     <span className="hidden sm:inline">
@@ -1470,14 +1710,19 @@ export function HlsPlayer({
                     </span>
                   </button>
 
-                  {document.pictureInPictureEnabled && (
+                  {canPip && (
                     <button
                       type="button"
                       onClick={handlePip}
                       title={t.player.pipTitle}
-                      className="hidden sm:inline-flex shrink-0 text-neutral-200 hover:text-white cursor-pointer"
+                      aria-label={t.player.pipTitle}
+                      className={`inline-flex shrink-0 items-center justify-center rounded p-1 transition cursor-pointer ${
+                        isPip
+                          ? 'bg-sky-400/20 text-sky-300 hover:bg-sky-400/30'
+                          : 'text-neutral-200 hover:bg-white/15 hover:text-white'
+                      }`}
                     >
-                      <PictureInPicture2 className="h-5 w-5" />
+                      <PictureInPicture2 className="h-4 w-4 sm:h-5 sm:w-5" />
                     </button>
                   )}
 
@@ -1497,7 +1742,7 @@ export function HlsPlayer({
               </div>
             </div>
 
-            {settingsOpen && (
+            {settingsOpen && !isLocked && (
               <div className="absolute right-2 sm:right-4 bottom-12 sm:bottom-14 z-40 max-h-[calc(100%-3.5rem)] w-60 sm:w-64 overflow-y-auto overscroll-contain rounded-xl border border-white/15 bg-[#12151E]/96 p-3 sm:p-3.5 shadow-2xl backdrop-blur-xl">
                       <div className="mb-3">
                         <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-neutral-400">
