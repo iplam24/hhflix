@@ -592,12 +592,16 @@ export function HlsPlayer({
   }, [scheduleHideControls, triggerHud]);
 
   const seekBy = useCallback(
-    (delta: number, customLabel?: string) => {
+    (delta: number, customLabel?: string, showCenterHud = true) => {
       const video = videoRef.current;
       if (!video || !Number.isFinite(video.duration)) return;
-      video.currentTime = Math.min(video.duration, Math.max(0, video.currentTime + delta));
-      const fallbackLabel = delta < 0 ? `${delta}s` : `+${delta}s`;
-      triggerHud(delta < 0 ? 'back' : 'forward', customLabel || fallbackLabel);
+      const nextTime = Math.min(video.duration, Math.max(0, video.currentTime + delta));
+      video.currentTime = nextTime;
+      setCurrentTime(nextTime);
+      if (showCenterHud) {
+        const fallbackLabel = delta < 0 ? `${delta}s` : `+${delta}s`;
+        triggerHud(delta < 0 ? 'back' : 'forward', customLabel || fallbackLabel);
+      }
       scheduleHideControls();
     },
     [scheduleHideControls, triggerHud]
@@ -846,13 +850,23 @@ export function HlsPlayer({
               ref={videoRef}
               poster={poster}
               playsInline
-              onClick={() => {
-                if (Date.now() < suppressClickUntilRef.current) return;
+              onClick={(e) => {
+                if (Date.now() < suppressClickUntilRef.current) {
+                  e.preventDefault();
+                  return;
+                }
                 togglePlay();
               }}
-              onDoubleClick={toggleFullscreen}
+              onDoubleClick={(e) => {
+                if (Date.now() < suppressClickUntilRef.current) {
+                  e.preventDefault();
+                  return;
+                }
+                toggleFullscreen();
+              }}
               onPointerDown={(e) => {
-                if (e.pointerType !== 'touch') return;
+                if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+                suppressClickUntilRef.current = Date.now() + 650;
                 touchStartRef.current = { x: e.clientX, y: e.clientY, time: Date.now() };
                 if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
                 longPressTimerRef.current = window.setTimeout(() => {
@@ -866,23 +880,24 @@ export function HlsPlayer({
                 }, 380);
               }}
               onPointerMove={(e) => {
-                if (e.pointerType !== 'touch' || !touchStartRef.current) return;
+                if ((e.pointerType !== 'touch' && e.pointerType !== 'pen') || !touchStartRef.current)
+                  return;
                 const dist = Math.hypot(
                   e.clientX - touchStartRef.current.x,
                   e.clientY - touchStartRef.current.y
                 );
-                if (dist > 18 && longPressTimerRef.current && !isSpeedBoostingRef.current) {
+                if (dist > 24 && longPressTimerRef.current && !isSpeedBoostingRef.current) {
                   window.clearTimeout(longPressTimerRef.current);
                   longPressTimerRef.current = null;
                 }
               }}
               onPointerUp={(e) => {
-                if (e.pointerType !== 'touch') return;
+                if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
                 if (longPressTimerRef.current) {
                   window.clearTimeout(longPressTimerRef.current);
                   longPressTimerRef.current = null;
                 }
-                suppressClickUntilRef.current = Date.now() + 350;
+                suppressClickUntilRef.current = Date.now() + 650;
 
                 if (isSpeedBoostingRef.current) {
                   isSpeedBoostingRef.current = false;
@@ -898,18 +913,19 @@ export function HlsPlayer({
                 touchStartRef.current = null;
                 if (!start) return;
                 const dist = Math.hypot(e.clientX - start.x, e.clientY - start.y);
-                if (dist >= 18) return;
+                if (dist >= 24) return;
 
                 const rect = e.currentTarget.getBoundingClientRect();
                 const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
                 const zone: 'left' | 'right' | 'center' =
-                  ratio < 0.35 ? 'left' : ratio > 0.65 ? 'right' : 'center';
+                  ratio < 0.4 ? 'left' : ratio > 0.6 ? 'right' : 'center';
                 const now = Date.now();
                 const prevTap = lastTapRef.current;
+                const tapWindow = prevTap && prevTap.count > 0 ? 650 : 400;
 
                 if (
                   prevTap &&
-                  now - prevTap.time < 300 &&
+                  now - prevTap.time < tapWindow &&
                   zone !== 'center' &&
                   prevTap.zone === zone
                 ) {
@@ -922,7 +938,7 @@ export function HlsPlayer({
                   const delta = zone === 'left' ? -10 : 10;
                   const totalSec = nextCount * 10;
                   const label = zone === 'left' ? `-${totalSec}s` : `+${totalSec}s`;
-                  seekBy(delta, label);
+                  seekBy(delta, label, false);
                   setTouchSeekOverlay({ key: now, side: zone, label });
                 } else {
                   lastTapRef.current = { time: now, zone, count: 0 };
@@ -940,11 +956,12 @@ export function HlsPlayer({
                     } else {
                       scheduleHideControls();
                     }
-                  }, 260);
+                  }, 280);
                 }
               }}
               onPointerCancel={(e) => {
-                if (e.pointerType !== 'touch') return;
+                if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
+                suppressClickUntilRef.current = Date.now() + 650;
                 if (longPressTimerRef.current) {
                   window.clearTimeout(longPressTimerRef.current);
                   longPressTimerRef.current = null;
@@ -1112,7 +1129,7 @@ export function HlsPlayer({
             {touchSeekOverlay && (
               <div
                 key={touchSeekOverlay.key}
-                className={`pointer-events-none absolute inset-y-0 z-20 flex w-[38%] items-center justify-center bg-white/10 backdrop-blur-[1px] animate-fadeIn ${
+                className={`pointer-events-none absolute inset-y-0 z-20 flex w-[40%] items-center justify-center bg-white/15 backdrop-blur-[1px] animate-fadeIn ${
                   touchSeekOverlay.side === 'left'
                     ? 'left-0 rounded-r-[48%]'
                     : 'right-0 rounded-l-[48%]'
@@ -1124,7 +1141,7 @@ export function HlsPlayer({
                   ) : (
                     <RotateCw className="h-7 w-7" />
                   )}
-                  <span className="text-xs font-bold">{touchSeekOverlay.label}</span>
+                  <span className="text-sm font-extrabold">{touchSeekOverlay.label}</span>
                 </div>
               </div>
             )}
