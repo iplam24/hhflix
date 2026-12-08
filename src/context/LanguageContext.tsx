@@ -226,6 +226,7 @@ const VI = {
     shareBtn: 'Chia sẻ',
     lightsOut: 'Tắt đèn',
     lightsOn: 'Bật đèn',
+    switchServer: 'Đổi server',
   },
   browse: {
     defaultTitle: 'Kho Phim Tổng Hợp',
@@ -664,6 +665,7 @@ const EN: Translations = {
     shareBtn: 'Share',
     lightsOut: 'Lights Out',
     lightsOn: 'Lights On',
+    switchServer: 'Switch server',
   },
   browse: {
     defaultTitle: 'Full Catalog',

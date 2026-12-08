@@ -12,7 +12,25 @@ interface EpisodePickerProps {
   onServerChange?: (serverIndex: number) => void;
 }
 
+interface UnifiedEpisode {
+  ep: EpisodeItem;
+  serverIndex: number;
+  key: string;
+}
+
 const CHUNK_SIZE = 50;
+
+function getEpisodeKey(ep: { slug?: string; name?: string }): string {
+  const raw = `${ep.slug || ''} ${ep.name || ''}`.trim();
+  const numMatch =
+    raw.match(/(?:tập|tap|episode|ep|e)[\s._-]*(\d+)/i) ||
+    (ep.name?.trim().match(/^(\d+)$/) ?? ep.slug?.trim().match(/^(\d+)$/));
+  if (numMatch) {
+    const n = Number.parseInt(numMatch[1], 10);
+    if (Number.isFinite(n) && n > 0) return `num:${n}`;
+  }
+  return (ep.slug || ep.name || '').trim().toLowerCase();
+}
 
 export function EpisodePicker({
   servers,
@@ -20,18 +38,12 @@ export function EpisodePicker({
   activeEpisodeSlug,
   watchedEpisodeSlugs,
   onSelectEpisode,
-  onServerChange,
 }: EpisodePickerProps) {
   const safeServerIndex = activeServerIndex < servers.length ? activeServerIndex : 0;
-  const [selectedServer, setSelectedServer] = useState(safeServerIndex);
   const [chunkIndex, setChunkIndex] = useState(0);
   const [filterText, setFilterText] = useState('');
   const [descending, setDescending] = useState(false);
   const { t } = useLanguage();
-
-  useEffect(() => {
-    setSelectedServer(safeServerIndex);
-  }, [safeServerIndex]);
 
   const watchedSet = useMemo(() => {
     if (!watchedEpisodeSlugs) return new Set<string>();
@@ -40,11 +52,45 @@ export function EpisodePicker({
       : new Set(watchedEpisodeSlugs);
   }, [watchedEpisodeSlugs]);
 
-  const currentServer = servers[selectedServer];
-  const episodes = currentServer?.server_data ?? [];
+  const watchedKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const s of watchedSet) {
+      keys.add(s.toLowerCase());
+      keys.add(getEpisodeKey({ slug: s, name: s }));
+    }
+    return keys;
+  }, [watchedSet]);
+
+  const unifiedEpisodes = useMemo<UnifiedEpisode[]>(() => {
+    if (servers.length === 0) return [];
+    const list: UnifiedEpisode[] = [];
+    const seenKeys = new Set<string>();
+
+    const primaryServer = servers[safeServerIndex];
+    for (const ep of primaryServer?.server_data ?? []) {
+      const key = getEpisodeKey(ep);
+      if (key && !seenKeys.has(key)) {
+        seenKeys.add(key);
+        list.push({ ep, serverIndex: safeServerIndex, key });
+      }
+    }
+
+    servers.forEach((srv, idx) => {
+      if (idx === safeServerIndex) return;
+      for (const ep of srv.server_data ?? []) {
+        const key = getEpisodeKey(ep);
+        if (key && !seenKeys.has(key)) {
+          seenKeys.add(key);
+          list.push({ ep, serverIndex: idx, key });
+        }
+      }
+    });
+
+    return list;
+  }, [servers, safeServerIndex]);
 
   const chunks = useMemo(() => {
-    const total = episodes.length;
+    const total = unifiedEpisodes.length;
     const list: { start: number; end: number; label: string }[] = [];
     for (let i = 0; i < total; i += CHUNK_SIZE) {
       const end = Math.min(i + CHUNK_SIZE, total);
@@ -55,35 +101,41 @@ export function EpisodePicker({
       });
     }
     return list;
-  }, [episodes.length]);
+  }, [unifiedEpisodes.length]);
+
+  const activeKey = activeEpisodeSlug
+    ? getEpisodeKey({ slug: activeEpisodeSlug, name: activeEpisodeSlug })
+    : '';
 
   useEffect(() => {
-    if (!activeEpisodeSlug || episodes.length === 0) {
+    if (!activeEpisodeSlug || unifiedEpisodes.length === 0) {
       setChunkIndex(0);
       return;
     }
-    const idx = episodes.findIndex((ep) => ep.slug === activeEpisodeSlug);
+    const idx = unifiedEpisodes.findIndex(
+      (entry) => entry.ep.slug === activeEpisodeSlug || (activeKey && entry.key === activeKey)
+    );
     if (idx >= 0) {
       setChunkIndex(Math.floor(idx / CHUNK_SIZE));
     }
-  }, [activeEpisodeSlug, episodes]);
+  }, [activeEpisodeSlug, activeKey, unifiedEpisodes]);
 
   const displayedEpisodes = useMemo(() => {
     const query = filterText.trim().toLowerCase();
     if (query) {
-      const matched = episodes.filter(
-        (ep) =>
-          ep.name.toLowerCase().includes(query) ||
-          ep.slug.toLowerCase().includes(query)
+      const matched = unifiedEpisodes.filter(
+        (entry) =>
+          entry.ep.name.toLowerCase().includes(query) ||
+          entry.ep.slug.toLowerCase().includes(query)
       );
       return descending ? [...matched].reverse() : matched;
     }
 
     const activeChunk = chunks[chunkIndex] ?? chunks[0];
     if (!activeChunk) return [];
-    const slice = episodes.slice(activeChunk.start, activeChunk.end);
+    const slice = unifiedEpisodes.slice(activeChunk.start, activeChunk.end);
     return descending ? [...slice].reverse() : slice;
-  }, [episodes, chunks, chunkIndex, filterText, descending]);
+  }, [unifiedEpisodes, chunks, chunkIndex, filterText, descending]);
 
   if (servers.length === 0) {
     return (
@@ -95,68 +147,27 @@ export function EpisodePicker({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {servers.map((srv, idx) => {
-            const active = idx === selectedServer;
-            const is4k = /\b4k\b|2160p/i.test(srv.server_name);
-            return (
-              <button
-                key={`${srv.server_name}-${idx}`}
-                type="button"
-                onClick={() => {
-                  setSelectedServer(idx);
-                  onServerChange?.(idx);
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-white text-black font-bold'
-                    : is4k
-                      ? 'border border-amber-400/35 bg-amber-400/10 text-amber-200 hover:bg-amber-400/20 hover:text-white'
-                      : 'bg-white/[0.06] text-neutral-300 hover:bg-white/15 hover:text-white'
-                }`}
-              >
-                {is4k && (
-                  <span
-                    className={`rounded px-1.5 py-0.5 text-[10px] font-extrabold leading-none tracking-wide ${
-                      active
-                        ? 'bg-amber-500 text-black'
-                        : 'bg-amber-400 text-black'
-                    }`}
-                  >
-                    4K
-                  </span>
-                )}
-                <span>
-                  {srv.server_name} ({srv.server_data.length})
-                </span>
-              </button>
-            );
-          })}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 sm:flex-none">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
+          <input
+            type="text"
+            value={filterText}
+            onChange={(e) => setFilterText(e.target.value)}
+            placeholder={t.episodes.findPlaceholder}
+            className="w-full sm:w-44 rounded-lg border border-white/15 bg-[#090A0F]/80 py-1.5 pl-8 pr-2.5 text-xs text-white placeholder-neutral-500 outline-none focus:border-white/40"
+          />
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
-            <input
-              type="text"
-              value={filterText}
-              onChange={(e) => setFilterText(e.target.value)}
-              placeholder={t.episodes.findPlaceholder}
-              className="w-32 sm:w-40 rounded-lg border border-white/15 bg-[#090A0F]/80 py-1.5 pl-8 pr-2.5 text-xs text-white placeholder-neutral-500 outline-none focus:border-white/40"
-            />
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setDescending((v) => !v)}
-            title={t.episodes.reverseOrder}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-neutral-300 hover:bg-white/10 hover:text-white cursor-pointer"
-          >
-            <ArrowUpDown className="h-3.5 w-3.5" />
-            <span>{descending ? t.episodes.newest : t.episodes.fromEp1}</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setDescending((v) => !v)}
+          title={t.episodes.reverseOrder}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-xs font-medium text-neutral-300 hover:bg-white/10 hover:text-white cursor-pointer"
+        >
+          <ArrowUpDown className="h-3.5 w-3.5" />
+          <span>{descending ? t.episodes.newest : t.episodes.fromEp1}</span>
+        </button>
       </div>
 
       {!filterText.trim() && chunks.length > 1 && (
@@ -187,15 +198,20 @@ export function EpisodePicker({
             {t.episodes.noMatchPrefix} "{filterText}".
           </p>
         ) : (
-          displayedEpisodes.map((ep) => {
-            const active = ep.slug === activeEpisodeSlug && selectedServer === safeServerIndex;
-            const isWatched = !active && watchedSet.has(ep.slug);
+          displayedEpisodes.map((entry) => {
+            const { ep, serverIndex, key } = entry;
+            const active = Boolean(
+              activeEpisodeSlug &&
+                (ep.slug === activeEpisodeSlug || (activeKey && key === activeKey))
+            );
+            const isWatched =
+              !active && (watchedSet.has(ep.slug) || watchedKeys.has(key));
             const baseTitle = ep.filename || ep.name;
             return (
               <button
-                key={`${selectedServer}-${ep.slug}`}
+                key={`${key}-${ep.slug}`}
                 type="button"
-                onClick={() => onSelectEpisode(ep, selectedServer)}
+                onClick={() => onSelectEpisode(ep, serverIndex)}
                 className={`flex items-center justify-center gap-1 rounded-lg px-2.5 py-2 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
                   active
                     ? 'bg-white text-black font-bold'

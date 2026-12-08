@@ -10,6 +10,7 @@ import {
   Lightbulb,
   LightbulbOff,
   Plus,
+  Server,
   Share2,
 } from 'lucide-react';
 import { BrandLoader } from '../components/BrandLoader';
@@ -197,6 +198,38 @@ export function WatchPage() {
       navigate(`/watch/${slug}/${targetSlug}?sv=${serverIdx}`);
     },
     [slug, activeServerIndex, navigate]
+  );
+
+  const handleSwitchServer = useCallback(
+    (srvIdx: number) => {
+      const targetServer = servers[srvIdx];
+      saveServerPref(targetServer?.server_name);
+      const currentNum = extractEpisodeNumber(
+        currentEpisode?.slug || currentEpisode?.name
+      );
+      const matchedEp =
+        targetServer?.server_data.find((e) => e.slug === currentEpisode?.slug) ||
+        (currentNum > 0
+          ? targetServer?.server_data.find(
+              (e) => extractEpisodeNumber(e.slug || e.name) === currentNum
+            )
+          : undefined);
+      const nextEpSlug = matchedEp?.slug || targetServer?.server_data[0]?.slug;
+      if (nextEpSlug && slug) {
+        if (matchedEp && latestTimeRef.current > 3) {
+          navigate(
+            `/watch/${slug}/${nextEpSlug}?sv=${srvIdx}&t=${Math.floor(latestTimeRef.current)}`
+          );
+        } else {
+          goToEpisode(nextEpSlug, srvIdx);
+        }
+      } else {
+        const next = new URLSearchParams(searchParams);
+        next.set('sv', String(srvIdx));
+        setSearchParams(next);
+      }
+    },
+    [servers, currentEpisode, slug, navigate, goToEpisode, searchParams, setSearchParams]
   );
 
   const handleProgress = useCallback(
@@ -448,6 +481,43 @@ export function WatchPage() {
           </Link>
         </div>
 
+        {/* Server Switcher Bar directly under video player */}
+        {servers.length > 0 && (
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-white/10 bg-[#11131A] px-3.5 py-2.5 sm:px-4 sm:py-3">
+            <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-neutral-300 shrink-0">
+              <Server className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+              <span>{t.watch.switchServer}:</span>
+            </div>
+            <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-2 pb-0.5 sm:pb-0">
+              {servers.map((srv, idx) => {
+                const active = idx === activeServerIndex;
+                const is4k = /\b4k\b|2160p/i.test(srv.server_name);
+                return (
+                  <button
+                    key={`${srv.server_name}-${idx}`}
+                    type="button"
+                    onClick={() => handleSwitchServer(idx)}
+                    className={`shrink-0 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-white text-black font-bold shadow'
+                        : is4k
+                          ? 'border border-amber-400/35 bg-amber-400/10 text-amber-200 hover:bg-amber-400/20 hover:text-white'
+                          : 'bg-white/[0.06] text-neutral-300 hover:bg-white/15 hover:text-white'
+                    }`}
+                  >
+                    {is4k && (
+                      <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold leading-none tracking-wide text-black">
+                        4K
+                      </span>
+                    )}
+                    <span>{srv.server_name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* Prev / Next bar */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#11131A] px-4 py-3">
           <div className="text-xs sm:text-sm text-neutral-300">
@@ -491,28 +561,6 @@ export function WatchPage() {
             activeServerIndex={activeServerIndex}
             activeEpisodeSlug={currentEpisode?.slug}
             watchedEpisodeSlugs={getWatchedEpisodes(movie.slug)}
-            onServerChange={(srvIdx) => {
-              const targetServer = servers[srvIdx];
-              saveServerPref(targetServer?.server_name);
-              const currentNum = extractEpisodeNumber(
-                currentEpisode?.slug || currentEpisode?.name
-              );
-              const matchedEp =
-                targetServer?.server_data.find((e) => e.slug === currentEpisode?.slug) ||
-                (currentNum > 0
-                  ? targetServer?.server_data.find(
-                      (e) => extractEpisodeNumber(e.slug || e.name) === currentNum
-                    )
-                  : undefined);
-              const nextEpSlug = matchedEp?.slug || targetServer?.server_data[0]?.slug;
-              if (nextEpSlug) {
-                goToEpisode(nextEpSlug, srvIdx);
-              } else {
-                const next = new URLSearchParams(searchParams);
-                next.set('sv', String(srvIdx));
-                setSearchParams(next);
-              }
-            }}
             onSelectEpisode={(ep, srvIdx) => {
               saveServerPref(servers[srvIdx]?.server_name);
               goToEpisode(ep.slug, srvIdx);
