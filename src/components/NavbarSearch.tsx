@@ -48,6 +48,7 @@ export function NavbarSearch() {
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const trendingLoadedRef = useRef(false);
+  const ignoreSlashUntilRef = useRef(0);
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -95,16 +96,20 @@ export function NavbarSearch() {
 
       if (!isCtrlK && !isSlash) return;
       e.preventDefault();
+      e.stopPropagation();
+      if (isSlash) {
+        ignoreSlashUntilRef.current = Date.now() + 120;
+      }
       setSearchOpen(true);
       setDropdownOpen(true);
       setRecent(getRecentSearches());
-      window.setTimeout(() => {
+      window.requestAnimationFrame(() => {
         inputRef.current?.focus();
         inputRef.current?.select();
-      }, 0);
+      });
     };
-    window.addEventListener('keydown', onGlobalKeyDown);
-    return () => window.removeEventListener('keydown', onGlobalKeyDown);
+    window.addEventListener('keydown', onGlobalKeyDown, true);
+    return () => window.removeEventListener('keydown', onGlobalKeyDown, true);
   }, []);
 
   useEffect(() => {
@@ -264,6 +269,9 @@ export function NavbarSearch() {
   };
 
   const handleQueryChange = (val: string) => {
+    if (Date.now() < ignoreSlashUntilRef.current && query === '' && val === '/') {
+      return;
+    }
     setQuery(val);
     setDropdownOpen(true);
   };

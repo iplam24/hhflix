@@ -11,6 +11,7 @@ import { useWatchHistory } from '../hooks/useWatchHistory';
 import { fetchDonghuaList, fetchMovieDetail } from '../services/kkphim';
 import type { EpisodeServer, MovieDetail, MovieItem } from '../types/movie';
 import { getBackdropUrl, getPosterUrl } from '../utils/format';
+import { pickPreferredServerIndex, saveServerPref } from '../utils/serverPreference';
 
 export function MovieDetailPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -93,14 +94,19 @@ export function MovieDetailPage() {
   const posterUrl = getPosterUrl(movie);
   const saved = isInMyList(movie.slug);
   const progress = getProgress(movie.slug);
+  const preferredServerIdx = progress?.serverIndex ?? pickPreferredServerIndex(servers);
   const tmdbScore = movie.tmdb?.vote_average ?? 0;
 
   const handlePlay = () => {
     if (progress?.episodeSlug) {
-      navigate(`/watch/${movie.slug}/${progress.episodeSlug}`);
+      navigate(`/watch/${movie.slug}/${progress.episodeSlug}?sv=${preferredServerIdx}`);
     } else {
-      const firstEp = servers[0]?.server_data[0];
-      navigate(firstEp ? `/watch/${movie.slug}/${firstEp.slug}` : `/watch/${movie.slug}`);
+      const firstEp = servers[preferredServerIdx]?.server_data[0] ?? servers[0]?.server_data[0];
+      navigate(
+        firstEp
+          ? `/watch/${movie.slug}/${firstEp.slug}?sv=${preferredServerIdx}`
+          : `/watch/${movie.slug}`
+      );
     }
   };
 
@@ -219,12 +225,14 @@ export function MovieDetailPage() {
         <div className="rounded-xl border border-white/10 bg-[#11131A] p-4 sm:p-6">
           <EpisodePicker
             servers={servers}
-            activeServerIndex={progress?.serverIndex ?? 0}
+            activeServerIndex={preferredServerIdx}
             activeEpisodeSlug={progress?.episodeSlug}
             watchedEpisodeSlugs={getWatchedEpisodes(movie.slug)}
-            onSelectEpisode={(ep, serverIdx) =>
-              navigate(`/watch/${movie.slug}/${ep.slug}?sv=${serverIdx}`)
-            }
+            onServerChange={(idx) => saveServerPref(servers[idx]?.server_name)}
+            onSelectEpisode={(ep, serverIdx) => {
+              saveServerPref(servers[serverIdx]?.server_name);
+              navigate(`/watch/${movie.slug}/${ep.slug}?sv=${serverIdx}`);
+            }}
           />
         </div>
       </section>

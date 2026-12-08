@@ -8,6 +8,7 @@ import type { EpisodeServer, MovieDetail } from '../types/movie';
 import { getBackdropUrl } from '../utils/format';
 import { useMyList } from '../hooks/useMyList';
 import { useWatchHistory } from '../hooks/useWatchHistory';
+import { pickPreferredServerIndex, saveServerPref } from '../utils/serverPreference';
 import { EpisodePicker } from './EpisodePicker';
 
 export function MovieDetailModal() {
@@ -73,15 +74,20 @@ export function MovieDetailModal() {
   const backdropUrl = getBackdropUrl(movie);
   const saved = isInMyList(movie.slug);
   const progress = getProgress(movie.slug);
+  const preferredServerIdx = progress?.serverIndex ?? pickPreferredServerIndex(servers);
   const tmdbScore = movie.tmdb?.vote_average ?? 0;
 
   const handlePlayPrimary = () => {
     closeMovieModal();
     if (progress?.episodeSlug) {
-      navigate(`/watch/${movie.slug}/${progress.episodeSlug}`);
+      navigate(`/watch/${movie.slug}/${progress.episodeSlug}?sv=${preferredServerIdx}`);
     } else {
-      const firstEp = servers[0]?.server_data[0];
-      navigate(firstEp ? `/watch/${movie.slug}/${firstEp.slug}` : `/watch/${movie.slug}`);
+      const firstEp = servers[preferredServerIdx]?.server_data[0] ?? servers[0]?.server_data[0];
+      navigate(
+        firstEp
+          ? `/watch/${movie.slug}/${firstEp.slug}?sv=${preferredServerIdx}`
+          : `/watch/${movie.slug}`
+      );
     }
   };
 
@@ -252,10 +258,12 @@ export function MovieDetailModal() {
             ) : (
               <EpisodePicker
                 servers={servers}
-                activeServerIndex={progress?.serverIndex ?? 0}
+                activeServerIndex={preferredServerIdx}
                 activeEpisodeSlug={progress?.episodeSlug}
                 watchedEpisodeSlugs={getWatchedEpisodes(movie.slug)}
+                onServerChange={(idx) => saveServerPref(servers[idx]?.server_name)}
                 onSelectEpisode={(ep, serverIdx) => {
+                  saveServerPref(servers[serverIdx]?.server_name);
                   closeMovieModal();
                   navigate(`/watch/${movie.slug}/${ep.slug}?sv=${serverIdx}`);
                 }}

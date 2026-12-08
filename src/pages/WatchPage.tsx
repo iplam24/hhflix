@@ -22,6 +22,7 @@ import { useMyList } from '../hooks/useMyList';
 import { useWatchHistory } from '../hooks/useWatchHistory';
 import { fetchDonghuaList, fetchMovieDetail } from '../services/kkphim';
 import { extractEpisodeNumber } from '../utils/episode';
+import { pickPreferredServerIndex, saveServerPref } from '../utils/serverPreference';
 import type { EpisodeServer, MovieDetail, MovieItem } from '../types/movie';
 import { formatTime, getBackdropUrl } from '../utils/format';
 
@@ -96,8 +97,8 @@ export function WatchPage() {
     ) {
       return savedProgress.serverIndex;
     }
-    return 0;
-  }, [svParam, servers.length, savedProgress]);
+    return pickPreferredServerIndex(servers);
+  }, [svParam, servers, savedProgress]);
 
   const activeServer = servers[activeServerIndex];
   const episodeList = activeServer?.server_data ?? [];
@@ -369,6 +370,8 @@ export function WatchPage() {
                 initialTime={resumeTime}
                 hasNextEpisode={Boolean(nextEpisode)}
                 nextEpisodeName={nextEpisode?.name}
+                nextEpisodeM3u8Url={nextEpisode?.link_m3u8}
+                nextEpisodeEmbedUrl={nextEpisode?.link_embed}
                 lightsOut={lightsOut}
                 onToggleLightsOut={() => setLightsOut((v) => !v)}
                 onShareTimestamp={handleShareTimestamp}
@@ -428,6 +431,7 @@ export function WatchPage() {
             watchedEpisodeSlugs={getWatchedEpisodes(movie.slug)}
             onServerChange={(srvIdx) => {
               const targetServer = servers[srvIdx];
+              saveServerPref(targetServer?.server_name);
               const currentNum = extractEpisodeNumber(
                 currentEpisode?.slug || currentEpisode?.name
               );
@@ -447,7 +451,10 @@ export function WatchPage() {
                 setSearchParams(next);
               }
             }}
-            onSelectEpisode={(ep, srvIdx) => goToEpisode(ep.slug, srvIdx)}
+            onSelectEpisode={(ep, srvIdx) => {
+              saveServerPref(servers[srvIdx]?.server_name);
+              goToEpisode(ep.slug, srvIdx);
+            }}
           />
         </section>
 

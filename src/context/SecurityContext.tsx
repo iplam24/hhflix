@@ -45,6 +45,14 @@ function checkDebuggerTrap(): boolean {
   }
 }
 
+function isTouchOrMobileDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
+    (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0 && window.innerWidth <= 1024)
+  );
+}
+
 function isVideoCurrentlyPlaying(): boolean {
   const videos = document.querySelectorAll('video');
   for (let i = 0; i < videos.length; i += 1) {
@@ -74,6 +82,9 @@ export function SecurityProvider({ children }: { children: ReactNode }) {
   }, [notice]);
 
   const checkSuddenDock = useCallback((): boolean => {
+    if (isTouchOrMobileDevice()) {
+      return false;
+    }
     if (typeof window === 'undefined' || window.outerWidth <= 0 || window.outerHeight <= 0) {
       return false;
     }

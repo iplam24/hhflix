@@ -34,6 +34,8 @@ interface HlsPlayerProps {
   initialTime?: number;
   hasNextEpisode?: boolean;
   nextEpisodeName?: string;
+  nextEpisodeM3u8Url?: string;
+  nextEpisodeEmbedUrl?: string;
   lightsOut?: boolean;
   onToggleLightsOut?: () => void;
   onShareTimestamp?: (seconds: number) => void;
@@ -83,6 +85,8 @@ export function HlsPlayer({
   initialTime = 0,
   hasNextEpisode = false,
   nextEpisodeName,
+  nextEpisodeM3u8Url,
+  nextEpisodeEmbedUrl,
   lightsOut = false,
   onToggleLightsOut,
   onShareTimestamp,
@@ -114,6 +118,9 @@ export function HlsPlayer({
   );
   const suppressClickUntilRef = useRef(0);
   const orientationLockedRef = useRef(false);
+  const preloadedNextRef = useRef('');
+  const preloadAbortRef = useRef<AbortController | null>(null);
+  const preconnectLinkRef = useRef<HTMLLinkElement | null>(null);
 
   const lockLandscapeOrientation = useCallback(async () => {
     const isMobileLike =
@@ -204,7 +211,29 @@ export function HlsPlayer({
     setDetectedRes(null);
     initialSeekRef.current = initialTime;
     hasAppliedInitialSeekRef.current = false;
+    preloadedNextRef.current = '';
+    if (preloadAbortRef.current) {
+      preloadAbortRef.current.abort();
+      preloadAbortRef.current = null;
+    }
+    if (preconnectLinkRef.current) {
+      preconnectLinkRef.current.remove();
+      preconnectLinkRef.current = null;
+    }
   }, [m3u8Url, embedUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (preloadAbortRef.current) {
+        preloadAbortRef.current.abort();
+        preloadAbortRef.current = null;
+      }
+      if (preconnectLinkRef.current) {
+        preconnectLinkRef.current.remove();
+        preconnectLinkRef.current = null;
+      }
+    };
+  }, []);
 
   // Attach HLS.js or native HLS
   useEffect(() => {
@@ -956,6 +985,66 @@ export function HlsPlayer({
                 if (now - lastProgressEmitRef.current > 4500 && v.duration > 0) {
                   lastProgressEmitRef.current = now;
                   onProgressRef.current?.(v.currentTime, v.duration);
+                }
+
+                const nextKey = nextEpisodeM3u8Url || nextEpisodeEmbedUrl;
+                if (
+                  nextKey &&
+                  preloadedNextRef.current !== nextKey &&
+                  Number.isFinite(v.duration) &&
+                  v.duration > 60 &&
+                  (v.duration - v.currentTime <= 45 || v.currentTime / v.duration >= 0.85)
+                ) {
+                  preloadedNextRef.current = nextKey;
+                  if (nextEpisodeM3u8Url) {
+                    if (preloadAbortRef.current) preloadAbortRef.current.abort();
+                    const controller = new AbortController();
+                    preloadAbortRef.current = controller;
+                    (async () => {
+                      try {
+                        const masterRes = await fetch(nextEpisodeM3u8Url, {
+                          signal: controller.signal,
+                        });
+                        if (!masterRes.ok) return;
+                        const masterTxt = await masterRes.text();
+                        const lines = masterTxt
+                          .split('\n')
+                          .map((l) => l.trim())
+                          .filter((l) => l && !l.startsWith('#'));
+                        const firstEntry = lines[0];
+                        if (!firstEntry) return;
+                        const firstUrl = new URL(firstEntry, nextEpisodeM3u8Url).toString();
+                        const secondRes = await fetch(firstUrl, { signal: controller.signal });
+                        if (!secondRes.ok) return;
+                        if (firstUrl.includes('.m3u8')) {
+                          const variantTxt = await secondRes.text();
+                          const segs = variantTxt
+                            .split('\n')
+                            .map((l) => l.trim())
+                            .filter((l) => l && !l.startsWith('#'));
+                          if (segs[0]) {
+                            const segUrl = new URL(segs[0], firstUrl).toString();
+                            await fetch(segUrl, { signal: controller.signal });
+                          }
+                        }
+                      } catch {
+                        // Silently ignore preload errors or aborts
+                      }
+                    })();
+                  } else if (nextEpisodeEmbedUrl) {
+                    try {
+                      const origin = new URL(nextEpisodeEmbedUrl).origin;
+                      if (!document.querySelector(`link[rel="preconnect"][href="${origin}"]`)) {
+                        const link = document.createElement('link');
+                        link.rel = 'preconnect';
+                        link.href = origin;
+                        document.head.appendChild(link);
+                        preconnectLinkRef.current = link;
+                      }
+                    } catch {
+                      // Ignore invalid embed URL
+                    }
+                  }
                 }
               }}
               onEnded={() => {
