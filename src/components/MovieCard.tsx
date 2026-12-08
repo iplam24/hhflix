@@ -165,7 +165,7 @@ export const MovieCard = memo(function MovieCard({
           </p>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+        <div className="hidden sm:flex shrink-0 items-center gap-1.5 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
           <button
             type="button"
             onClick={handleWatch}

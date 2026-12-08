@@ -105,7 +105,7 @@ export function NavbarSearch() {
         return;
       }
       const vvHeight = window.visualViewport?.height ?? window.innerHeight;
-      setMobileDropdownMaxH(Math.max(180, Math.floor(vvHeight - 84)));
+      setMobileDropdownMaxH(Math.max(180, Math.floor(vvHeight - 92)));
     };
 
     updateHeight();
@@ -336,7 +336,7 @@ export function NavbarSearch() {
         <div
           className={
             searchOpen
-              ? 'fixed inset-x-0 top-0 z-50 flex h-16 items-center gap-2 border-b border-white/10 bg-[#090A0F]/98 px-3 backdrop-blur-xl sm:static sm:inset-auto sm:z-auto sm:h-auto sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none'
+              ? 'fixed inset-x-0 top-0 z-50 flex min-h-[calc(4rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] items-center gap-2 border-b border-white/10 bg-[#090A0F]/98 px-3 backdrop-blur-xl sm:static sm:inset-auto sm:z-auto sm:min-h-0 sm:h-auto sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none'
               : 'flex items-center'
           }
         >
@@ -397,7 +397,7 @@ export function NavbarSearch() {
               onChange={(e) => handleQueryChange(e.target.value)}
               placeholder={t.search.inputPlaceholder}
               aria-label={t.search.inputAria}
-              className={`ml-1.5 min-w-0 w-full bg-transparent text-base sm:text-sm text-white placeholder-neutral-500 outline-none [&::-webkit-search-cancel-button]:appearance-none ${
+              className={`ml-1.5 min-w-0 w-full appearance-none [-webkit-appearance:none] bg-transparent text-base sm:text-sm text-white placeholder-neutral-500 outline-none [&::-webkit-search-cancel-button]:appearance-none ${
                 searchOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
               }`}
             />
@@ -435,7 +435,7 @@ export function NavbarSearch() {
             role="listbox"
             aria-label={t.search.listboxAria}
             style={mobileDropdownMaxH ? { maxHeight: `${mobileDropdownMaxH}px` } : undefined}
-            className="fixed inset-x-2.5 top-[4.5rem] z-50 flex max-h-[calc(100dvh-5.25rem)] flex-col overflow-hidden rounded-xl border border-white/12 bg-[#12151E]/98 shadow-[0_24px_60px_rgba(0,0,0,0.9)] backdrop-blur-xl animate-fadeIn sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[min(calc(100vw-6rem),420px)] lg:w-[420px] sm:max-h-[min(78vh,600px)]"
+            className="fixed inset-x-2.5 top-[calc(4.5rem+env(safe-area-inset-top))] z-50 flex max-h-[calc(100dvh-5.25rem-env(safe-area-inset-top))] flex-col overflow-hidden rounded-xl border border-white/12 bg-[#12151E]/98 shadow-[0_24px_60px_rgba(0,0,0,0.9)] backdrop-blur-xl animate-fadeIn sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[min(calc(100vw-6rem),420px)] lg:w-[420px] sm:max-h-[min(78vh,600px)]"
           >
             {!trimmedQuery ? (
               <div
