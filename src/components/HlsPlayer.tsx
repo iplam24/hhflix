@@ -96,6 +96,7 @@ export function HlsPlayer({
   const hlsRef = useRef<Hls | null>(null);
   const hideTimerRef = useRef<number | null>(null);
   const fallbackTimerRef = useRef<number | null>(null);
+  const retryTimerRef = useRef<number | null>(null);
   const lastProgressEmitRef = useRef(0);
   const initialSeekRef = useRef(initialTime);
   const hasAppliedInitialSeekRef = useRef(false);
@@ -182,6 +183,7 @@ export function HlsPlayer({
   const [sleepMode, setSleepMode] = useState<SleepMode>('off');
   const [sleepRemainingSec, setSleepRemainingSec] = useState<number | null>(null);
   const [sleepNotice, setSleepNotice] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   // Reset mode when source changes
   useEffect(() => {
@@ -225,27 +227,55 @@ export function HlsPlayer({
             setErrorMsg(null);
             setMode('embed');
           }
-        }, 1200);
+        }, 2500);
       }
     };
 
-    if (Hls.isSupported()) {
+    const isIos =
+      typeof navigator !== 'undefined' &&
+      (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+    const preferNativeHls = isIos && Boolean(video.canPlayType('application/vnd.apple.mpegurl'));
+
+    let cleanupNativeListeners: (() => void) | null = null;
+
+    if (!preferNativeHls && Hls.isSupported()) {
       const hls = new Hls({
         enableWorker: true,
         lowLatencyMode: false,
-        backBufferLength: 90,
+        backBufferLength: 60,
         maxBufferLength: 30,
-        fragLoadingTimeOut: 20000,
-        manifestLoadingTimeOut: 15000,
-        abrEwmaDefaultEstimate: 6000000,
-        abrBandWidthFactor: 0.95,
-        abrBandWidthUpFactor: 0.85,
+        maxMaxBufferLength: 60,
+        maxBufferHole: 0.5,
+        nudgeOffset: 0.2,
+        nudgeMaxRetry: 10,
+        fragLoadingTimeOut: 25000,
+        fragLoadingMaxRetry: 6,
+        fragLoadingRetryDelay: 1000,
+        manifestLoadingTimeOut: 20000,
+        manifestLoadingMaxRetry: 4,
+        manifestLoadingRetryDelay: 1000,
+        levelLoadingTimeOut: 20000,
+        levelLoadingMaxRetry: 4,
+        levelLoadingRetryDelay: 1000,
+        abrEwmaDefaultEstimate: 5000000,
         capLevelToPlayerSize: false,
         startLevel: -1,
       });
       hlsRef.current = hls;
       hls.loadSource(m3u8Url);
       hls.attachMedia(video);
+
+      let fatalNetworkRetries = 0;
+      let fatalMediaRetries = 0;
+      const networkBackoffs = [700, 1500, 2500];
+
+      hls.on(Hls.Events.FRAG_LOADED, () => {
+        if (destroyed) return;
+        fatalNetworkRetries = 0;
+        fatalMediaRetries = 0;
+        setBuffering(false);
+      });
 
       hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
         if (destroyed) return;
@@ -272,41 +302,84 @@ export function HlsPlayer({
         });
       });
 
-      let networkErrCount = 0;
-
       hls.on(Hls.Events.ERROR, (_evt, data) => {
-        if (destroyed) return;
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR && !data.fatal) {
-          networkErrCount += 1;
-          if (networkErrCount >= 3 && embedUrl) {
-            hls.stopLoad();
-            triggerErrorFallback(tRef.current.player.hlsInterruptedFallback);
+        if (destroyed || !data.fatal) return;
+
+        console.warn('[HlsPlayer] Fatal HLS error:', {
+          type: data.type,
+          details: data.details,
+          code: data.response?.code,
+        });
+
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+          if (fatalNetworkRetries < networkBackoffs.length) {
+            const delayMs = networkBackoffs[fatalNetworkRetries];
+            fatalNetworkRetries += 1;
+            setBuffering(true);
+            if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
+            retryTimerRef.current = window.setTimeout(() => {
+              if (!destroyed && hlsRef.current) {
+                hlsRef.current.startLoad();
+              }
+            }, delayMs);
             return;
           }
-        }
-        if (data.fatal) {
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-            triggerErrorFallback(
-              embedUrl
-                ? tRef.current.player.hlsInterruptedFallback
-                : tRef.current.player.hlsInterruptedOther
-            );
-          } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          triggerErrorFallback(
+            embedUrl
+              ? tRef.current.player.hlsInterruptedFallback
+              : tRef.current.player.hlsInterruptedOther
+          );
+        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          fatalMediaRetries += 1;
+          if (fatalMediaRetries === 1) {
+            hls.recoverMediaError();
+          } else if (fatalMediaRetries === 2) {
+            hls.swapAudioCodec();
             hls.recoverMediaError();
           } else {
             triggerErrorFallback(
               embedUrl ? tRef.current.player.hlsErrorFallback : tRef.current.player.hlsError
             );
           }
+        } else {
+          triggerErrorFallback(
+            embedUrl ? tRef.current.player.hlsErrorFallback : tRef.current.player.hlsError
+          );
         }
       });
     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      video.src = m3u8Url;
+      let nativeRetries = 0;
       const onMeta = () => {
+        if (destroyed) return;
         setBuffering(false);
         video.play().catch(() => {});
       };
-      video.addEventListener('loadedmetadata', onMeta, { once: true });
+      const onNativeError = () => {
+        if (destroyed) return;
+        if (nativeRetries === 0) {
+          nativeRetries += 1;
+          setBuffering(true);
+          if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
+          retryTimerRef.current = window.setTimeout(() => {
+            if (!destroyed) {
+              video.src = m3u8Url;
+              video.load();
+            }
+          }, 800);
+          return;
+        }
+        triggerErrorFallback(
+          embedUrl ? tRef.current.player.hlsInterruptedFallback : tRef.current.player.hlsError
+        );
+      };
+
+      video.addEventListener('loadedmetadata', onMeta);
+      video.addEventListener('error', onNativeError);
+      video.src = m3u8Url;
+      cleanupNativeListeners = () => {
+        video.removeEventListener('loadedmetadata', onMeta);
+        video.removeEventListener('error', onNativeError);
+      };
     } else {
       triggerErrorFallback(tRef.current.player.browserUnsupported);
     }
@@ -317,6 +390,11 @@ export function HlsPlayer({
         window.clearTimeout(fallbackTimerRef.current);
         fallbackTimerRef.current = null;
       }
+      if (retryTimerRef.current) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+      cleanupNativeListeners?.();
       if (hlsRef.current) {
         hlsRef.current.destroy();
         hlsRef.current = null;
@@ -324,7 +402,7 @@ export function HlsPlayer({
       video.removeAttribute('src');
       video.load();
     };
-  }, [isBlocked, mode, m3u8Url, embedUrl]);
+  }, [isBlocked, mode, m3u8Url, embedUrl, reloadNonce]);
 
   const scheduleHideControls = useCallback(() => {
     setControlsVisible(true);
@@ -989,21 +1067,39 @@ export function HlsPlayer({
               <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-black/85 p-6 text-center">
                 <AlertTriangle className="h-10 w-10 text-amber-400" />
                 <p className="max-w-md text-sm text-neutral-200">{errorMsg}</p>
-                {embedUrl && (
+                <div className="flex flex-wrap items-center justify-center gap-2.5">
                   <button
                     type="button"
                     onClick={() => {
                       if (fallbackTimerRef.current) window.clearTimeout(fallbackTimerRef.current);
+                      if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
                       setAutoSwitching(false);
                       setErrorMsg(null);
-                      setMode('embed');
+                      setReloadNonce((n) => n + 1);
                     }}
-                    className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-bold text-black hover:bg-neutral-200 cursor-pointer"
+                    className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/20 cursor-pointer"
                   >
-                    <ExternalLink className="h-4 w-4" />
-                    <span>{autoSwitching ? t.player.switchNow : t.player.switchToEmbed}</span>
+                    <RotateCcw className="h-4 w-4" />
+                    <span>{t.player.retryHls}</span>
                   </button>
-                )}
+
+                  {embedUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (fallbackTimerRef.current) window.clearTimeout(fallbackTimerRef.current);
+                        if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
+                        setAutoSwitching(false);
+                        setErrorMsg(null);
+                        setMode('embed');
+                      }}
+                      className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-bold text-black hover:bg-neutral-200 cursor-pointer"
+                    >
+                      <ExternalLink className="h-4 w-4" />
+                      <span>{autoSwitching ? t.player.switchNow : t.player.switchToEmbed}</span>
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 
