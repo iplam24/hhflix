@@ -54,6 +54,11 @@ const PICTURE_MODES: {
   filter: string;
 }[] = [
   {
+    id: 'original',
+    shortLabel: 'Native',
+    filter: 'none',
+  },
+  {
     id: 'hd_plus',
     shortLabel: 'HD+',
     filter: 'url(#xphim-sharpen) contrast(1.06) saturate(1.08)',
@@ -62,11 +67,6 @@ const PICTURE_MODES: {
     id: 'cinema',
     shortLabel: 'Cinema',
     filter: 'url(#xphim-sharpen) contrast(1.1) saturate(1.15) brightness(0.98)',
-  },
-  {
-    id: 'original',
-    shortLabel: 'Native',
-    filter: 'none',
   },
 ];
 
@@ -161,7 +161,7 @@ export function HlsPlayer({
     } catch {
       // Ignore storage errors
     }
-    return 'hd_plus';
+    return 'original';
   });
   const [controlsVisible, setControlsVisible] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -640,7 +640,7 @@ export function HlsPlayer({
   };
 
   const cyclePictureMode = () => {
-    const order: PictureMode[] = ['hd_plus', 'cinema', 'original'];
+    const order: PictureMode[] = ['original', 'hd_plus', 'cinema'];
     const next = order[(order.indexOf(pictureMode) + 1) % order.length];
     handlePictureModeChange(next);
   };
