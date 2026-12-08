@@ -1,5 +1,6 @@
 const PHIMAPI_BASE = 'https://phimapi.com';
 const PHIMAPI_CDN = 'https://phimimg.com';
+const VSMOV_BASE = 'https://vsmov.com';
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const SEARCH_CACHE_TTL_MS = 3 * 60 * 1000;
@@ -23,6 +24,8 @@ const VALID_LIST_SLUGS = new Set([
   'phim-long-tieng',
   'phim-vietsub',
 ]);
+
+const VSMOV_ONLY_LIST_SLUGS = new Set(['4k', 'phim-chieu-rap', 'subteam']);
 
 const memoryCache = new Map();
 const rateMap = new Map();
@@ -202,13 +205,76 @@ function stripHtml(html) {
     .trim();
 }
 
+function normalizeTmdb(tmdb) {
+  if (!tmdb || typeof tmdb !== 'object') return undefined;
+  return {
+    ...tmdb,
+    vote_average: Number(tmdb.vote_average) || 0,
+    vote_count: Number(tmdb.vote_count) || 0,
+  };
+}
+
 function normalizePhimApiItem(item, cdn) {
   if (!item || typeof item !== 'object') return null;
   return {
     ...item,
     poster_url: resolveImageUrl(item.poster_url, cdn),
     thumb_url: resolveImageUrl(item.thumb_url, cdn),
+    tmdb: item.tmdb ? normalizeTmdb(item.tmdb) : undefined,
   };
+}
+
+function normalizeVsmovItem(item, defaultQuality = '') {
+  if (!item || typeof item !== 'object') return null;
+  // VSMov swaps poster_url (landscape) and thumb_url (portrait) relative to PhimAPI
+  return {
+    ...item,
+    _id: String(item._id ?? item.slug ?? ''),
+    poster_url: resolveImageUrl(item.thumb_url || item.poster_url, VSMOV_BASE),
+    thumb_url: resolveImageUrl(item.poster_url || item.thumb_url, VSMOV_BASE),
+    tmdb: item.tmdb ? normalizeTmdb(item.tmdb) : undefined,
+    quality: item.quality || defaultQuality || undefined,
+    content: item.content ? stripHtml(item.content) : undefined,
+  };
+}
+
+function normalizeTitleKey(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function isSameMovie(a, b) {
+  if (!a || !b) return false;
+  if (a.slug && b.slug && a.slug === b.slug) return true;
+
+  const imdbA = String(a.imdb?.id || '').trim().toLowerCase();
+  const imdbB = String(b.imdb?.id || '').trim().toLowerCase();
+  if (imdbA && imdbB && imdbA === imdbB) return true;
+
+  const tmdbA = String(a.tmdb?.id || '').trim();
+  const tmdbB = String(b.tmdb?.id || '').trim();
+  if (
+    tmdbA &&
+    tmdbB &&
+    tmdbA === tmdbB &&
+    (!a.tmdb?.type || !b.tmdb?.type || a.tmdb.type === b.tmdb.type)
+  ) {
+    return true;
+  }
+
+  const origA = normalizeTitleKey(a.origin_name);
+  const origB = normalizeTitleKey(b.origin_name);
+  if (origA && origB && origA === origB) {
+    if (!a.year || !b.year || Number(a.year) === Number(b.year)) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 function formatAudioLabel(rawServerName) {
@@ -216,6 +282,175 @@ function formatAudioLabel(rawServerName) {
   if (lower.includes('thuyết minh') || lower.includes('thuyet minh')) return 'Thuyết Minh';
   if (lower.includes('lồng tiếng') || lower.includes('long tieng')) return 'Lồng Tiếng';
   return 'Vietsub';
+}
+
+function normalizeVsmovServers(rawEpisodes) {
+  const parsed = (Array.isArray(rawEpisodes) ? rawEpisodes : [])
+    .map((srv) => {
+      const cleanName = String(srv?.server_name || '').replace(/\s+/g, ' ').trim();
+      const audioLabel = formatAudioLabel(cleanName);
+      const is4k = /\b4k\b|2160p/i.test(cleanName);
+      const serverData = (Array.isArray(srv?.server_data) ? srv.server_data : [])
+        .map((ep, idx) => {
+          const epNameRaw = String(ep?.name || '').trim();
+          const epName = /^\d+$/.test(epNameRaw) ? `Tập ${epNameRaw}` : epNameRaw || `Tập ${idx + 1}`;
+          return {
+            name: epName,
+            slug: String(ep?.slug || `tap-${idx + 1}`).trim(),
+            filename: String(ep?.filename || epName).trim(),
+            link_embed: String(ep?.link_embed || '').trim(),
+            link_m3u8: String(ep?.link_m3u8 || '').trim(),
+          };
+        })
+        .filter((ep) => Boolean(ep.link_m3u8) || Boolean(ep.link_embed));
+
+      return { cleanName, audioLabel, is4k, server_data: serverData };
+    })
+    .filter((srv) => srv.server_data.length > 0)
+    .sort((a, b) => Number(b.is4k) - Number(a.is4k));
+
+  let fourKCount = 0;
+  return parsed.map((srv) => {
+    if (srv.is4k) {
+      fourKCount += 1;
+      const prefix = fourKCount === 1 ? 'VSMov 4K' : `VSMov 4K #${fourKCount}`;
+      return {
+        server_name: `${prefix} • ${srv.audioLabel}`,
+        server_data: srv.server_data,
+      };
+    }
+    return {
+      server_name: `VSMov • ${srv.cleanName || srv.audioLabel}`,
+      server_data: srv.server_data,
+    };
+  });
+}
+
+async function fetchVsmovCatalog(listSlug, page = 1, limit = 24, ctx = null) {
+  const url = `${VSMOV_BASE}/api/danh-sach/${encodeURIComponent(listSlug)}?page=${page}`;
+  const raw = await fetchJsonCached(url, { ttlMs: CACHE_TTL_MS, ctx });
+  const rawItems = Array.isArray(raw?.items)
+    ? raw.items
+    : Array.isArray(raw?.data?.items)
+      ? raw.data.items
+      : [];
+  const defaultQuality = listSlug === '4k' ? '4K' : '';
+  const items = rawItems
+    .filter((it) => it && typeof it === 'object')
+    .slice(0, limit)
+    .map((it) => normalizeVsmovItem(it, defaultQuality))
+    .filter(Boolean);
+
+  const pag = raw?.pagination || raw?.data?.params?.pagination || {};
+  const totalItems = Number(pag.totalItems) || items.length;
+  const totalItemsPerPage = Math.max(1, Number(pag.totalItemsPerPage) || 20);
+  const totalPages = Number(pag.totalPages) || Math.max(1, Math.ceil(totalItems / totalItemsPerPage));
+
+  return {
+    items,
+    cdnDomain: '',
+    pagination: {
+      totalItems,
+      totalItemsPerPage,
+      currentPage: Number(pag.currentPage) || page,
+      totalPages,
+    },
+  };
+}
+
+async function fetchVsmovDetailRaw(slug, ctx = null) {
+  try {
+    const url = `${VSMOV_BASE}/api/phim/${encodeURIComponent(slug)}`;
+    const raw = await fetchJsonCached(url, { ttlMs: CACHE_TTL_MS, ctx });
+    if (!raw?.status || !raw?.movie) return null;
+
+    const movie = normalizeVsmovItem(raw.movie);
+    const episodes = normalizeVsmovServers(raw.episodes);
+    if (!movie) return null;
+    if (episodes.some((s) => /\b4k\b/i.test(s.server_name)) || /\b4k\b/i.test(movie.quality || '')) {
+      movie.quality = '4K';
+    }
+    return { movie, episodes };
+  } catch {
+    return null;
+  }
+}
+
+async function searchVsmovItems(keyword, limit = 12, ctx = null) {
+  try {
+    const searchParams = new URLSearchParams({
+      keyword: String(keyword || '').trim(),
+      limit: String(limit),
+    });
+    const url = `${VSMOV_BASE}/api/tim-kiem?${searchParams.toString()}`;
+    const raw = await fetchJsonCached(url, { ttlMs: SEARCH_CACHE_TTL_MS, ctx });
+    const rawItems = Array.isArray(raw?.items)
+      ? raw.items
+      : Array.isArray(raw?.data?.items)
+        ? raw.data.items
+        : [];
+    return rawItems
+      .filter((it) => it && typeof it === 'object')
+      .map((it) => normalizeVsmovItem(it))
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+async function fetchPhimApiDetailRaw(slug, ctx = null) {
+  try {
+    const url = `${PHIMAPI_BASE}/phim/${encodeURIComponent(slug)}`;
+    const raw = await fetchJsonCached(url, { ttlMs: CACHE_TTL_MS, ctx });
+    if (!raw?.status || !raw?.movie) return null;
+
+    const movie = {
+      ...raw.movie,
+      poster_url: resolveImageUrl(raw.movie.poster_url, PHIMAPI_CDN),
+      thumb_url: resolveImageUrl(raw.movie.thumb_url, PHIMAPI_CDN),
+      tmdb: raw.movie.tmdb ? normalizeTmdb(raw.movie.tmdb) : undefined,
+      content: stripHtml(raw.movie.content),
+    };
+
+    const episodes = (raw.episodes ?? [])
+      .map((srv) => ({
+        audioLabel: formatAudioLabel(srv.server_name),
+        server_data: (srv.server_data ?? []).filter(
+          (ep) => Boolean(ep?.link_m3u8?.trim()) || Boolean(ep?.link_embed?.trim())
+        ),
+      }))
+      .filter((srv) => srv.server_data.length > 0)
+      .map((srv, idx) => ({
+        server_name: `VIP ${idx + 1} • ${srv.audioLabel} (Không QC • HLS)`,
+        server_data: srv.server_data,
+      }));
+
+    return { movie, episodes };
+  } catch {
+    return null;
+  }
+}
+
+async function searchPhimApiRaw(keyword, page = 1, limit = 48, ctx = null) {
+  const searchParams = new URLSearchParams({
+    keyword: String(keyword || '').trim().toLowerCase(),
+    page: String(page),
+    limit: String(limit),
+  });
+  const url = `${PHIMAPI_BASE}/v1/api/tim-kiem?${searchParams.toString()}`;
+  const raw = await fetchJsonCached(url, { ttlMs: SEARCH_CACHE_TTL_MS, ctx });
+  const cdn = raw?.data?.APP_DOMAIN_CDN_IMAGE || PHIMAPI_CDN;
+  const rawItems = Array.isArray(raw?.data?.items)
+    ? raw.data.items.filter((item) => item && typeof item === 'object')
+    : [];
+  const items = rawItems.map((item) => normalizePhimApiItem(item, cdn)).filter(Boolean);
+  const rawPag = raw?.data?.params?.pagination;
+  return {
+    items,
+    totalItems: rawPag?.totalItems ?? items.length,
+    totalItemsPerPage: Math.max(1, Number(rawPag?.totalItemsPerPage) || limit),
+    currentPage: rawPag?.currentPage ?? page,
+  };
 }
 
 function mapLangToListSlug(sortLang) {
@@ -230,6 +465,9 @@ async function fetchPhimApiCatalog(searchParams, ctx = null) {
   const limit = Math.min(64, Math.max(10, Number.parseInt(searchParams.get('limit') || '24', 10) || 24));
 
   const list = (searchParams.get('list') || '').trim();
+  if (VSMOV_ONLY_LIST_SLUGS.has(list)) {
+    return fetchVsmovCatalog(list, page, limit, ctx);
+  }
   const category = (searchParams.get('category') || '').trim();
   const country = (searchParams.get('country') || '').trim();
   const year = (searchParams.get('year') || '').trim();
@@ -320,33 +558,71 @@ async function fetchPhimApiCatalog(searchParams, ctx = null) {
 }
 
 async function handleTitleDetail(slug, ctx = null) {
-  const url = `${PHIMAPI_BASE}/phim/${encodeURIComponent(slug)}`;
-  const raw = await fetchJsonCached(url, { ttlMs: CACHE_TTL_MS, ctx });
-  if (!raw?.status || !raw?.movie) return null;
+  const [phimRes, vsmovRes] = await Promise.allSettled([
+    fetchPhimApiDetailRaw(slug, ctx),
+    fetchVsmovDetailRaw(slug, ctx),
+  ]);
 
-  const movie = {
-    ...raw.movie,
-    poster_url: resolveImageUrl(raw.movie.poster_url, PHIMAPI_CDN),
-    thumb_url: resolveImageUrl(raw.movie.thumb_url, PHIMAPI_CDN),
-    content: stripHtml(raw.movie.content),
-  };
+  let phimData = phimRes.status === 'fulfilled' ? phimRes.value : null;
+  let vsmovData = vsmovRes.status === 'fulfilled' ? vsmovRes.value : null;
 
-  const episodes = (raw.episodes ?? [])
-    .map((srv) => ({
-      audioLabel: formatAudioLabel(srv.server_name),
-      server_data: (srv.server_data ?? []).filter(
-        (ep) => Boolean(ep?.link_m3u8?.trim()) || Boolean(ep?.link_embed?.trim())
-      ),
-    }))
-    .filter((srv) => srv.server_data.length > 0)
-    .map((srv, idx) => ({
-      server_name: `VIP ${idx + 1} • ${srv.audioLabel} (Không QC • HLS)`,
-      server_data: srv.server_data,
-    }));
+  if (phimData && !vsmovData) {
+    const query = phimData.movie.origin_name || phimData.movie.name;
+    if (query) {
+      const candidates = await searchVsmovItems(query, 8, ctx);
+      const match = candidates.find((cand) => isSameMovie(phimData.movie, cand));
+      if (match && match.slug) {
+        vsmovData = await fetchVsmovDetailRaw(match.slug, ctx);
+      }
+    }
+  } else if (vsmovData && !phimData) {
+    const query = vsmovData.movie.origin_name || vsmovData.movie.name;
+    if (query) {
+      try {
+        const res = await searchPhimApiRaw(query, 1, 8, ctx);
+        const match = res.items.find((cand) => isSameMovie(vsmovData.movie, cand));
+        if (match && match.slug) {
+          phimData = await fetchPhimApiDetailRaw(match.slug, ctx);
+        }
+      } catch {
+        // Ignore cross-source lookup error
+      }
+    }
+  }
+
+  if (!phimData && !vsmovData) return null;
+
+  const baseMovie = phimData ? { ...phimData.movie } : { ...vsmovData.movie };
+  if (phimData && vsmovData) {
+    if (!baseMovie.content && vsmovData.movie.content) baseMovie.content = vsmovData.movie.content;
+    if ((!baseMovie.tmdb || !baseMovie.tmdb.vote_average) && vsmovData.movie.tmdb) {
+      baseMovie.tmdb = vsmovData.movie.tmdb;
+    }
+    if (!baseMovie.imdb?.id && vsmovData.movie.imdb?.id) baseMovie.imdb = vsmovData.movie.imdb;
+    if (!baseMovie.trailer_url && vsmovData.movie.trailer_url) {
+      baseMovie.trailer_url = vsmovData.movie.trailer_url;
+    }
+    if (!baseMovie.poster_url && vsmovData.movie.poster_url) {
+      baseMovie.poster_url = vsmovData.movie.poster_url;
+    }
+    if (!baseMovie.thumb_url && vsmovData.movie.thumb_url) {
+      baseMovie.thumb_url = vsmovData.movie.thumb_url;
+    }
+  }
+
+  const vsmovServers = vsmovData ? vsmovData.episodes : [];
+  const has4kServer =
+    vsmovServers.some((s) => /\b4k\b/i.test(s.server_name)) ||
+    /\b4k\b/i.test(vsmovData?.movie?.quality || '');
+  if (has4kServer) {
+    baseMovie.quality = '4K';
+  }
+
+  const episodes = [...(phimData ? phimData.episodes : []), ...vsmovServers];
 
   return {
     status: true,
-    movie,
+    movie: baseMovie,
     episodes,
   };
 }
@@ -369,23 +645,37 @@ async function handleFind(keyword, page = 1, limit = 48, ctx = null) {
     };
   }
 
-  const searchParams = new URLSearchParams({
-    keyword: trimmed.toLowerCase(),
-    page: String(safePage),
-    limit: String(safeLimit),
-  });
+  const normalizedQuery = trimmed.toLowerCase();
+  const [phimSearchRes, vsmovSearchRes] = await Promise.allSettled([
+    searchPhimApiRaw(normalizedQuery, safePage, safeLimit, ctx),
+    safePage === 1 ? searchVsmovItems(normalizedQuery, Math.min(24, safeLimit), ctx) : Promise.resolve([]),
+  ]);
 
-  const url = `${PHIMAPI_BASE}/v1/api/tim-kiem?${searchParams.toString()}`;
-  const raw = await fetchJsonCached(url, { ttlMs: SEARCH_CACHE_TTL_MS, ctx });
-  const cdn = raw?.data?.APP_DOMAIN_CDN_IMAGE || PHIMAPI_CDN;
-  const rawItems = Array.isArray(raw?.data?.items)
-    ? raw.data.items.filter((item) => item && typeof item === 'object')
-    : [];
-  const items = rawItems.map((item) => normalizePhimApiItem(item, cdn)).filter(Boolean);
+  if (phimSearchRes.status === 'rejected' && vsmovSearchRes.status === 'rejected') {
+    throw phimSearchRes.reason;
+  }
 
-  const rawPag = raw?.data?.params?.pagination;
-  const totalItems = rawPag?.totalItems ?? items.length;
-  const totalItemsPerPage = Math.max(1, Number(rawPag?.totalItemsPerPage) || safeLimit);
+  const phimSearch =
+    phimSearchRes.status === 'fulfilled'
+      ? phimSearchRes.value
+      : { items: [], totalItems: 0, totalItemsPerPage: safeLimit, currentPage: safePage };
+  const vsmovItems = vsmovSearchRes.status === 'fulfilled' ? vsmovSearchRes.value : [];
+
+  const mergedItems = [...phimSearch.items];
+  for (const vItem of vsmovItems) {
+    const existing = mergedItems.find((pItem) => isSameMovie(pItem, vItem));
+    if (existing) {
+      if (/\b4k\b/i.test(vItem.quality || '')) {
+        existing.quality = '4K';
+      }
+    } else {
+      mergedItems.push(vItem);
+    }
+  }
+
+  const items = mergedItems.slice(0, safeLimit);
+  const totalItems = Math.max(phimSearch.totalItems, items.length);
+  const totalItemsPerPage = Math.max(1, phimSearch.totalItemsPerPage || safeLimit);
   const totalPages = Math.max(1, Math.ceil(totalItems / totalItemsPerPage));
 
   return {
@@ -394,7 +684,7 @@ async function handleFind(keyword, page = 1, limit = 48, ctx = null) {
     pagination: {
       totalItems,
       totalItemsPerPage,
-      currentPage: rawPag?.currentPage ?? safePage,
+      currentPage: phimSearch.currentPage ?? safePage,
       totalPages,
     },
   };

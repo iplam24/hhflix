@@ -80,6 +80,7 @@ const VI = {
   rows: {
     continueWatching: 'Tiếp tục xem',
     top10Latest: 'Top 10 Phim Mới Cập Nhật',
+    vsmov4k: 'Phim 4K Tuyển Chọn (VSMov)',
     latestSeries: 'Phim Bộ Mới Nhất',
     selectedMovies: 'Phim Lẻ Tuyển Chọn',
     donghuaRow: 'Hoạt Hình Trung Quốc (Donghua)',
@@ -181,6 +182,8 @@ const VI = {
     hlsLive: 'HLS Trực tiếp',
     embedBackup: 'Embed Player (VIP Dự phòng)',
     embedNote: 'Trình phát nhúng dự phòng (Không QC). Bạn có thể chuyển lại HLS Player bất kỳ lúc nào.',
+    vsmovPlayerLabel: 'VSMov Player',
+    vsmovEmbedNote: 'Nguồn VSMov hỗ trợ chọn độ phân giải (4K / 1080p / 720p) trực tiếp trong cài đặt khung phát.',
     hlsBtn: 'HLS Player',
     embedBtn: 'Embed Player',
     modeHdPlus: 'Siêu nét HD+',
@@ -482,6 +485,7 @@ const EN: Translations = {
   rows: {
     continueWatching: 'Continue Watching',
     top10Latest: 'Top 10 Newly Updated',
+    vsmov4k: '4K Ultra HD (VSMov)',
     latestSeries: 'Latest Series',
     selectedMovies: 'Featured Movies',
     donghuaRow: 'Chinese Animation (Donghua)',
@@ -583,6 +587,8 @@ const EN: Translations = {
     hlsLive: 'Direct HLS',
     embedBackup: 'Embed Player (Backup)',
     embedNote: 'Ad-free backup embed player. You can switch back to HLS Player anytime.',
+    vsmovPlayerLabel: 'VSMov Player',
+    vsmovEmbedNote: 'VSMov source supports switching resolution (4K / 1080p / 720p) directly inside the player settings.',
     hlsBtn: 'HLS Player',
     embedBtn: 'Embed Player',
     modeHdPlus: 'HD+ Sharp',

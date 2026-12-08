@@ -366,6 +366,7 @@ export function WatchPage() {
                 key={`${movie.slug}-${activeServerIndex}-${currentEpisode.slug}`}
                 m3u8Url={currentEpisode.link_m3u8}
                 embedUrl={currentEpisode.link_embed}
+                serverLabel={activeServer?.server_name}
                 title={`${movie.name} - ${currentEpisode.name}`}
                 poster={getBackdropUrl(movie)}
                 initialTime={resumeTime}

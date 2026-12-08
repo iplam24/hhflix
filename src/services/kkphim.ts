@@ -126,6 +126,8 @@ export const MOVIE_LIST_TYPES: FilterOption[] = [
   { slug: 'tv-shows', label: 'TV Shows' },
   { slug: 'phim-thuyet-minh', label: 'Thuyết Minh' },
   { slug: 'phim-long-tieng', label: 'Lồng Tiếng' },
+  { slug: '4k', label: 'Phim 4K (VSMov)' },
+  { slug: 'phim-chieu-rap', label: 'Chiếu Rạp (VSMov)' },
 ];
 
 export const MOVIE_CATEGORIES: FilterOption[] = [

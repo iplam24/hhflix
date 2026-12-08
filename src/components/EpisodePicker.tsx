@@ -99,6 +99,7 @@ export function EpisodePicker({
         <div className="flex flex-wrap items-center gap-2">
           {servers.map((srv, idx) => {
             const active = idx === selectedServer;
+            const is4k = /\b4k\b|2160p/i.test(srv.server_name);
             return (
               <button
                 key={`${srv.server_name}-${idx}`}
@@ -107,13 +108,28 @@ export function EpisodePicker({
                   setSelectedServer(idx);
                   onServerChange?.(idx);
                 }}
-                className={`rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
                   active
                     ? 'bg-white text-black font-bold'
-                    : 'bg-white/[0.06] text-neutral-300 hover:bg-white/15 hover:text-white'
+                    : is4k
+                      ? 'border border-amber-400/35 bg-amber-400/10 text-amber-200 hover:bg-amber-400/20 hover:text-white'
+                      : 'bg-white/[0.06] text-neutral-300 hover:bg-white/15 hover:text-white'
                 }`}
               >
-                {srv.server_name} ({srv.server_data.length})
+                {is4k && (
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-extrabold leading-none tracking-wide ${
+                      active
+                        ? 'bg-amber-500 text-black'
+                        : 'bg-amber-400 text-black'
+                    }`}
+                  >
+                    4K
+                  </span>
+                )}
+                <span>
+                  {srv.server_name} ({srv.server_data.length})
+                </span>
               </button>
             );
           })}

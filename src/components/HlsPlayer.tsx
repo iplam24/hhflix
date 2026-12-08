@@ -28,6 +28,7 @@ import { BrandLoader } from './BrandLoader';
 interface HlsPlayerProps {
   m3u8Url?: string;
   embedUrl?: string;
+  serverLabel?: string;
   title: string;
   poster?: string;
   initialTime?: number;
@@ -76,6 +77,7 @@ type SleepMode = 'off' | '15' | '30' | '60' | 'end_of_episode';
 export function HlsPlayer({
   m3u8Url,
   embedUrl,
+  serverLabel,
   title,
   poster,
   initialTime = 0,
@@ -292,10 +294,19 @@ export function HlsPlayer({
           });
           hls.startLevel = bestIdx;
         }
-        const mapped: QualityLevel[] = data.levels.map((lvl, idx) => ({
-          index: idx,
-          label: lvl.height ? `${lvl.height}p` : `${tRef.current.player.levelPrefix} ${idx + 1}`,
-        }));
+        const mapped: QualityLevel[] = data.levels
+          .map((lvl, idx) => {
+            const h = lvl.height || 0;
+            let label = `${tRef.current.player.levelPrefix} ${idx + 1}`;
+            if (h >= 2000) label = '4K (2160p)';
+            else if (h >= 1400) label = '2K (1440p)';
+            else if (h >= 1000) label = '1080p';
+            else if (h >= 680) label = '720p';
+            else if (h > 0) label = `${h}p`;
+            return { index: idx, label, height: h };
+          })
+          .sort((a, b) => b.height - a.height)
+          .map(({ index, label }) => ({ index, label }));
         setLevels(mapped);
         video.play().catch(() => {
           // Autoplay may be blocked by browser policy until user clicks
@@ -765,7 +776,7 @@ export function HlsPlayer({
               src={embedUrl}
               title={title}
               allowFullScreen
-              allow="autoplay; fullscreen; picture-in-picture"
+              allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
               className="h-full w-full border-0"
             />
           ) : (
@@ -1512,17 +1523,29 @@ export function HlsPlayer({
       {/* Mode switcher bar under player */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-400">
         <div className="space-y-1">
-          <span>
-            {t.player.playerLabel}{' '}
-            <strong className="text-neutral-200">
-              {mode === 'hls'
-                ? `${t.player.hlsLive}${detectedRes ? ` (${detectedRes})` : ''}`
-                : t.player.embedBackup}
-            </strong>
-          </span>
-          {mode === 'embed' && (
-            <p className="text-[11px] text-neutral-400">{t.player.embedNote}</p>
-          )}
+          {(() => {
+            const isVsmov =
+              Boolean(embedUrl?.includes('streamvsmov')) || /vsmov/i.test(serverLabel || '');
+            return (
+              <>
+                <span>
+                  {t.player.playerLabel}{' '}
+                  <strong className="text-neutral-200">
+                    {mode === 'hls'
+                      ? `${t.player.hlsLive}${detectedRes ? ` (${detectedRes})` : ''}`
+                      : isVsmov
+                        ? serverLabel || t.player.vsmovPlayerLabel
+                        : t.player.embedBackup}
+                  </strong>
+                </span>
+                {mode === 'embed' && (
+                  <p className="text-[11px] text-neutral-400">
+                    {isVsmov ? t.player.vsmovEmbedNote : t.player.embedNote}
+                  </p>
+                )}
+              </>
+            );
+          })()}
         </div>
 
         {m3u8Url && embedUrl && (

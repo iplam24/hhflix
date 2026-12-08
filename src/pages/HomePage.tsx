@@ -137,6 +137,12 @@ export function HomePage() {
           variant="top10"
         />
 
+        <DeferredMovieRow
+          title={t.rows.vsmov4k}
+          query={{ list: '4k', page: 1, limit: 18 }}
+          viewAllTo="/browse?list=4k"
+        />
+
         <MovieRow
           title={t.rows.latestSeries}
           movies={series.items}
