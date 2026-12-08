@@ -266,7 +266,7 @@ export function WatchPage() {
   const saved = isInMyList(movie.slug);
 
   return (
-    <main className="min-h-screen bg-[#090A0F] pt-20 pb-12">
+    <main className="min-h-screen bg-[#090A0F] pt-[calc(4.5rem+env(safe-area-inset-top))] sm:pt-20 pb-24 md:pb-12">
       {loading && <BrandLoader variant="page-overlay" />}
       {lightsOut && (
         <div
@@ -308,7 +308,7 @@ export function WatchPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="hidden sm:flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setLightsOut((v) => !v)}
@@ -396,6 +396,56 @@ export function WatchPage() {
               </div>
             )}
           </div>
+        </div>
+
+        {/* Mobile quick actions bar right below player */}
+        <div className="mt-3 grid grid-cols-4 gap-1.5 sm:hidden">
+          <button
+            type="button"
+            onClick={() => setLightsOut((v) => !v)}
+            className={`inline-flex items-center justify-center gap-1 rounded-md border px-2 py-2 text-[11px] font-semibold transition cursor-pointer ${
+              lightsOut
+                ? 'border-amber-400/40 bg-amber-400/15 text-amber-200'
+                : 'border-white/15 bg-white/10 text-white'
+            }`}
+          >
+            {lightsOut ? (
+              <LightbulbOff className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <Lightbulb className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span className="truncate">{lightsOut ? t.watch.lightsOn : t.watch.lightsOut}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleShareTimestamp()}
+            className="inline-flex items-center justify-center gap-1 rounded-md border border-white/15 bg-white/10 px-2 py-2 text-[11px] font-semibold text-white cursor-pointer"
+          >
+            <Share2 className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{t.watch.shareBtn}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleMyList(movie)}
+            className="inline-flex items-center justify-center gap-1 rounded-md border border-white/15 bg-white/10 px-2 py-2 text-[11px] font-semibold text-white cursor-pointer"
+          >
+            {saved ? (
+              <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+            ) : (
+              <Plus className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span className="truncate">{saved ? t.watch.saved : t.watch.saveMovie}</span>
+          </button>
+
+          <Link
+            to={`/movie/${movie.slug}`}
+            className="inline-flex items-center justify-center gap-1 rounded-md border border-white/15 bg-white/10 px-2 py-2 text-[11px] font-semibold text-white"
+          >
+            <Info className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{t.watch.details}</span>
+          </Link>
         </div>
 
         {/* Prev / Next bar */}

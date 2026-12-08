@@ -242,7 +242,7 @@ export function SearchPage() {
           {loadingRecs ? (
             <BrandLoader variant="section" className="min-h-[40vh]" />
           ) : recommended.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
               {recommended.map((movie) => (
                 <div key={movie.slug} className="[&>div]:w-full">
                   <MovieCard movie={movie} />
@@ -273,7 +273,7 @@ export function SearchPage() {
             {t.search.foundPrefix} <strong className="text-white">{items.length}</strong>{' '}
             {t.search.foundMiddle} <span className="text-white">"{initialQ}"</span>
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
             {items.map((movie) => (
               <div key={movie.slug} className="[&>div]:w-full">
                 <MovieCard movie={movie} />

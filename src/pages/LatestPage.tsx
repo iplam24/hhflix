@@ -130,7 +130,7 @@ export function LatestPage() {
   );
 
   return (
-    <main className="mx-auto min-h-screen max-w-[1600px] px-4 pt-24 pb-12 sm:px-8 lg:px-12">
+    <main className="mx-auto min-h-screen max-w-[1600px] px-4 pt-24 pb-24 md:pb-12 sm:px-8 lg:px-12">
       <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
@@ -141,7 +141,7 @@ export function LatestPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-2 pb-1">
           {(
             [
               { id: 'all', label: t.latest.allLatest },
@@ -155,7 +155,7 @@ export function LatestPage() {
               key={pill.id}
               type="button"
               onClick={() => setFilter(pill.id)}
-              className={`rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition cursor-pointer ${
+              className={`shrink-0 rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition cursor-pointer ${
                 filter === pill.id
                   ? 'bg-white text-black font-bold shadow'
                   : 'bg-white/[0.06] text-neutral-300 hover:bg-white/15 hover:text-white'
@@ -183,7 +183,7 @@ export function LatestPage() {
                     ({section.movies.length})
                   </span>
                 </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
                   {section.movies.map(renderCardWithDate)}
                 </div>
               </section>

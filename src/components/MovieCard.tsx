@@ -50,17 +50,17 @@ export const MovieCard = memo(function MovieCard({
     return (
       <div
         onClick={() => openMovieModal(movie)}
-        className="group relative flex shrink-0 cursor-pointer items-end select-none w-[190px] sm:w-[220px] md:w-[245px]"
+        className="group relative flex shrink-0 cursor-pointer items-end select-none w-[158px] sm:w-[215px] md:w-[245px]"
       >
         <span
-          className={`xp-rank z-10 -mr-5 sm:-mr-6 pb-1 text-[105px] sm:text-[128px] md:text-[148px] ${
-            rank && rank >= 10 ? 'tracking-tighter -mr-7 sm:-mr-8' : ''
+          className={`xp-rank z-10 -mr-4 sm:-mr-6 pb-1 text-[88px] sm:text-[128px] md:text-[148px] ${
+            rank && rank >= 10 ? 'tracking-tighter -mr-6 sm:-mr-8' : ''
           }`}
         >
           {rank}
         </span>
 
-        <div className="relative z-20 aspect-[2/3] w-[124px] sm:w-[144px] md:w-[162px] overflow-hidden rounded-lg bg-[#11131A] ring-1 ring-white/[0.08] transition-colors duration-200 group-hover:ring-white/30">
+        <div className="relative z-20 aspect-[2/3] w-[108px] sm:w-[144px] md:w-[162px] overflow-hidden rounded-lg bg-[#11131A] ring-1 ring-white/[0.08] transition-colors duration-200 group-hover:ring-white/30">
           {posterSrc ? (
             <img
               src={posterSrc}
@@ -109,7 +109,7 @@ export const MovieCard = memo(function MovieCard({
       }}
       onMouseEnter={(e) => schedulePreview(movie, e.currentTarget)}
       onMouseLeave={cancelScheduledPreview}
-      className="group relative aspect-video w-[235px] sm:w-[270px] md:w-[295px] shrink-0 cursor-pointer overflow-hidden rounded-lg bg-[#11131A] ring-1 ring-white/[0.08] transition-colors duration-200 hover:ring-white/30"
+      className="group relative aspect-video w-[196px] sm:w-[260px] md:w-[290px] shrink-0 cursor-pointer overflow-hidden rounded-lg bg-[#11131A] ring-1 ring-white/[0.08] transition-colors duration-200 hover:ring-white/30"
     >
       {backdropSrc ? (
         <img
@@ -133,31 +133,31 @@ export const MovieCard = memo(function MovieCard({
 
       <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/25 to-black/15" />
 
-      <div className="absolute top-2 left-2 flex items-center gap-1.5">
+      <div className="absolute top-1.5 left-1.5 sm:top-2 sm:left-2 flex items-center gap-1 sm:gap-1.5">
         {movie.quality && (
-          <span className="rounded border border-white/15 bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-white/95 backdrop-blur-xs">
+          <span className="rounded border border-white/15 bg-black/65 px-1 sm:px-1.5 py-0.5 text-[9px] sm:text-[10px] font-semibold uppercase text-white/95 backdrop-blur-xs">
             {movie.quality}
           </span>
         )}
         {movie.lang && movie.lang.toLowerCase().includes('thuyết minh') && (
-          <span className="rounded border border-white/15 bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-200 backdrop-blur-xs">
+          <span className="rounded border border-white/15 bg-black/65 px-1 sm:px-1.5 py-0.5 text-[9px] sm:text-[10px] font-semibold text-neutral-200 backdrop-blur-xs">
             TM
           </span>
         )}
       </div>
 
       {movie.episode_current && (
-        <span className="absolute top-2 right-2 rounded border border-white/10 bg-black/65 px-2 py-0.5 text-[11px] font-medium text-neutral-200 backdrop-blur-xs">
+        <span className="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 max-w-[58%] truncate rounded border border-white/10 bg-black/65 px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-medium text-neutral-200 backdrop-blur-xs">
           {movie.episode_current}
         </span>
       )}
 
-      <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
+      <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2 sm:p-3">
         <div className="min-w-0">
-          <h3 className="truncate text-sm font-bold text-white drop-shadow">
+          <h3 className="truncate text-xs sm:text-sm font-bold text-white drop-shadow">
             {movie.name}
           </h3>
-          <p className="truncate text-[11px] text-neutral-300">
+          <p className="truncate text-[10px] sm:text-[11px] text-neutral-300">
             {movie.origin_name &&
             movie.origin_name.trim().toLowerCase() !== movie.name.trim().toLowerCase()
               ? `${movie.origin_name}${movie.year ? ` • ${movie.year}` : ''}`

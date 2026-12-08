@@ -108,7 +108,7 @@ export function BrowsePage() {
   const totalPages = pagination?.totalPages ?? 1;
 
   return (
-    <main className="mx-auto min-h-screen max-w-[1600px] px-4 pt-24 pb-12 sm:px-8 lg:px-12">
+    <main className="mx-auto min-h-screen max-w-[1600px] px-4 pt-24 pb-24 md:pb-12 sm:px-8 lg:px-12">
       <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
@@ -126,12 +126,12 @@ export function BrowsePage() {
         </div>
 
         {/* Filters */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5">
           <select
             value={list}
             onChange={(e) => updateParam('list', e.target.value)}
             aria-label={t.browse.filterFormat}
-            className="rounded-lg border border-white/15 bg-[#11131A] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-white/40 cursor-pointer"
+            className="w-full sm:w-auto rounded-lg border border-white/15 bg-[#11131A] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-white/40 cursor-pointer"
           >
             <option value="">{t.browse.allFormats}</option>
             {MOVIE_LIST_TYPES.map((item) => (
@@ -145,7 +145,7 @@ export function BrowsePage() {
             value={category}
             onChange={(e) => updateParam('category', e.target.value)}
             aria-label={t.browse.filterCat}
-            className="rounded-lg border border-white/15 bg-[#11131A] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-white/40 cursor-pointer"
+            className="w-full sm:w-auto rounded-lg border border-white/15 bg-[#11131A] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-white/40 cursor-pointer"
           >
             <option value="">{t.browse.allCategories}</option>
             {MOVIE_CATEGORIES.map((cat) => (
@@ -159,7 +159,7 @@ export function BrowsePage() {
             value={country}
             onChange={(e) => updateParam('country', e.target.value)}
             aria-label={t.browse.filterCountry}
-            className="rounded-lg border border-white/15 bg-[#11131A] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-white/40 cursor-pointer"
+            className="w-full sm:w-auto rounded-lg border border-white/15 bg-[#11131A] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-white/40 cursor-pointer"
           >
             <option value="">{t.browse.allCountries}</option>
             {MOVIE_COUNTRIES.map((c) => (
@@ -173,7 +173,7 @@ export function BrowsePage() {
             value={lang}
             onChange={(e) => updateParam('lang', e.target.value)}
             aria-label={t.browse.filterLang}
-            className="rounded-lg border border-white/15 bg-[#11131A] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-white/40 cursor-pointer"
+            className="w-full sm:w-auto rounded-lg border border-white/15 bg-[#11131A] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-white/40 cursor-pointer"
           >
             <option value="">{t.browse.allLangs}</option>
             <option value="vietsub">{t.browse.vietsub}</option>
@@ -185,7 +185,7 @@ export function BrowsePage() {
             value={year}
             onChange={(e) => updateParam('year', e.target.value)}
             aria-label={t.browse.filterYear}
-            className="rounded-lg border border-white/15 bg-[#11131A] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-white/40 cursor-pointer"
+            className="w-full sm:w-auto rounded-lg border border-white/15 bg-[#11131A] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-white/40 cursor-pointer"
           >
             <option value="">{t.browse.allYears}</option>
             {YEAR_OPTIONS.map((y) => (
@@ -199,7 +199,7 @@ export function BrowsePage() {
             value={sort}
             onChange={(e) => updateParam('sort', e.target.value)}
             aria-label={t.browse.filterSort}
-            className="rounded-lg border border-white/15 bg-[#11131A] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-white/40 cursor-pointer"
+            className="w-full sm:w-auto rounded-lg border border-white/15 bg-[#11131A] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-white/40 cursor-pointer"
           >
             <option value="modified.time:desc">{t.browse.sortUpdated}</option>
             <option value="year:desc">{t.browse.sortYearDesc}</option>
@@ -220,11 +220,11 @@ export function BrowsePage() {
       </div>
 
       {/* Category quick chips */}
-      <div className="mb-6 flex flex-wrap gap-2">
+      <div className="mb-6 flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap gap-2 pb-1">
         <button
           type="button"
           onClick={() => updateParam('category', '')}
-          className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+          className={`shrink-0 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
             !category
               ? 'bg-white text-black font-bold'
               : 'bg-white/[0.06] text-neutral-300 hover:bg-white/15 hover:text-white'
@@ -237,7 +237,7 @@ export function BrowsePage() {
             key={cat.slug}
             type="button"
             onClick={() => updateParam('category', cat.slug)}
-            className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+            className={`shrink-0 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
               category === cat.slug
                 ? 'bg-white text-black font-bold'
                 : 'bg-white/[0.06] text-neutral-300 hover:bg-white/15 hover:text-white'
@@ -254,7 +254,7 @@ export function BrowsePage() {
         </div>
       ) : items.length > 0 ? (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
             {items.map((movie) => (
               <div key={movie.slug} className="[&>div]:w-full">
                 <MovieCard movie={movie} />

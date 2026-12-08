@@ -59,7 +59,7 @@ export function ContinueWatchingRow() {
               <div
                 key={item.slug}
                 onClick={() => navigate(`/watch/${item.slug}/${item.episodeSlug}`)}
-                className="group relative aspect-video w-[235px] sm:w-[270px] md:w-[295px] shrink-0 cursor-pointer overflow-hidden rounded-lg bg-[#11131A] ring-1 ring-white/[0.08] transition-colors duration-200 hover:ring-white/30"
+                className="group relative aspect-video w-[210px] sm:w-[265px] md:w-[295px] shrink-0 cursor-pointer overflow-hidden rounded-lg bg-[#11131A] ring-1 ring-white/[0.08] transition-colors duration-200 hover:ring-white/30"
               >
                 {imgSrc && (
                   <img

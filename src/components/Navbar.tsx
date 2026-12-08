@@ -54,7 +54,7 @@ export function Navbar() {
 
   return (
     <header
-      className={`fixed top-0 left-0 right-0 z-40 border-b transition-colors duration-300 ${
+      className={`fixed top-0 left-0 right-0 z-40 border-b pt-[env(safe-area-inset-top)] transition-colors duration-300 ${
         scrolled
           ? 'border-white/[0.08] bg-[#090A0F]/92 backdrop-blur-xl'
           : 'border-transparent bg-gradient-to-b from-[#090A0F]/90 via-[#090A0F]/45 to-transparent'

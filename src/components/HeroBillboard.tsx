@@ -193,7 +193,7 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
 
   if (loading || !current) {
     return (
-      <div className="relative h-[520px] sm:h-[600px] lg:h-[660px] w-full bg-[#090A0F]">
+      <div className="relative min-h-[520px] h-[74svh] max-h-[620px] sm:h-[600px] lg:h-[660px] w-full bg-[#090A0F]">
         <BrandLoader
           variant="container"
           size="lg"
@@ -236,7 +236,7 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
       ref={heroSectionRef}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
-      className="relative h-[520px] sm:h-[600px] lg:h-[660px] w-full overflow-hidden bg-[#090A0F]"
+      className="relative min-h-[520px] h-[74svh] max-h-[620px] sm:h-[600px] lg:h-[660px] w-full overflow-hidden bg-[#090A0F]"
     >
       {/* Parallax Backdrop Crossfade + Optional HLS Preview */}
       <div
@@ -281,7 +281,7 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#090A0F] via-[#090A0F]/18 to-[#090A0F]/35" />
 
       {/* Hero Content (Fixed geometry so async detail loads cause 0px shift) */}
-      <div className="relative z-10 mx-auto flex h-full max-w-[1600px] items-end px-4 pb-24 sm:items-center sm:px-8 sm:pb-12 lg:px-12">
+      <div className="relative z-10 mx-auto flex h-full max-w-[1600px] items-end px-4 pt-24 pb-16 sm:items-center sm:px-8 sm:pt-0 sm:pb-12 lg:px-12">
         <div key={current.slug} className="max-w-xl lg:max-w-2xl space-y-3 animate-fadeIn">
           <h1 className="line-clamp-2 text-3xl sm:text-5xl lg:text-6xl font-extrabold leading-[1.08] tracking-tight text-white drop-shadow-lg">
             {current.name}
@@ -324,13 +324,13 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
                 : t.hero.fallbackDesc)}
           </p>
 
-          <div className="flex flex-wrap items-center gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 pt-1">
             <button
               type="button"
               onClick={handlePlay}
-              className="inline-flex items-center gap-2 rounded-lg bg-white px-6 sm:px-7 py-2.5 sm:py-3 text-sm sm:text-base font-bold text-black shadow-lg transition-colors duration-200 hover:bg-neutral-200 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-lg bg-white px-4 sm:px-7 py-2.5 sm:py-3 text-sm sm:text-base font-bold text-black shadow-lg transition-colors duration-200 hover:bg-neutral-200 cursor-pointer"
             >
-              <Play className="h-5 w-5 fill-current" />
+              <Play className="h-4 w-4 sm:h-5 sm:w-5 fill-current" />
               <span>
                 {progress ? `${t.hero.continuePrefix} (${progress.episodeName})` : t.hero.playNow}
               </span>
@@ -339,9 +339,9 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
             <button
               type="button"
               onClick={() => openMovieModal(detail ?? current)}
-              className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/10 px-5 sm:px-6 py-2.5 sm:py-3 text-sm sm:text-base font-semibold text-white backdrop-blur-md transition-colors duration-200 hover:border-white/30 hover:bg-white/15 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-white/10 px-4 sm:px-6 py-2.5 sm:py-3 text-sm sm:text-base font-semibold text-white backdrop-blur-md transition-colors duration-200 hover:border-white/30 hover:bg-white/15 cursor-pointer"
             >
-              <Info className="h-5 w-5 text-neutral-200" />
+              <Info className="h-4 w-4 sm:h-5 sm:w-5 text-neutral-200" />
               <span>{t.hero.moreInfo}</span>
             </button>
 
@@ -354,7 +354,7 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
               }}
               aria-label={saved ? t.hero.removeList : t.hero.addList}
               title={saved ? t.hero.removeList : t.hero.addList}
-              className={`flex h-11 w-11 items-center justify-center rounded-full border transition-colors duration-200 cursor-pointer ${
+              className={`flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full border transition-colors duration-200 cursor-pointer ${
                 saved
                   ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-300'
                   : 'border-white/20 bg-white/10 text-white backdrop-blur-md hover:border-white/40 hover:bg-white/15'
@@ -366,8 +366,8 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
         </div>
       </div>
 
-      {/* Bottom-right Filmstrip Thumbnail Switcher & Preview Controls */}
-      <div className="absolute bottom-8 sm:bottom-12 right-4 sm:right-10 z-20 flex items-center gap-2.5">
+      {/* Preview & Mute Controls + Desktop Filmstrip Switcher */}
+      <div className="absolute top-[calc(4.75rem+env(safe-area-inset-top))] right-4 sm:top-auto sm:bottom-12 sm:right-10 z-20 flex items-center gap-2.5">
         <button
           type="button"
           onClick={() => setPreviewEnabled((prev) => !prev)}
@@ -406,7 +406,7 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
         )}
 
         {featured.length > 1 && (
-          <div className="flex items-center gap-2">
+          <div className="hidden sm:flex items-center gap-2">
             <button
               type="button"
               onClick={() =>
@@ -474,6 +474,26 @@ export function HeroBillboard({ movies, loading = false }: HeroBillboardProps) {
           </div>
         )}
       </div>
+
+      {/* Mobile centered slide dots */}
+      {featured.length > 1 && (
+        <div className="flex sm:hidden absolute bottom-7 left-1/2 -translate-x-1/2 z-20 items-center gap-1.5">
+          {featured.map((item, idx) => {
+            const active = idx === activeIndex;
+            return (
+              <button
+                key={item.slug}
+                type="button"
+                onClick={() => setActiveIndex(idx)}
+                aria-label={`${t.hero.choosePrefix} ${item.name}`}
+                className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                  active ? 'w-5 bg-white' : 'w-1.5 bg-white/40'
+                }`}
+              />
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }

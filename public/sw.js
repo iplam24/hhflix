@@ -1,7 +1,6 @@
-const CACHE_NAME = 'xphim-pwa-v2';
+const CACHE_NAME = 'xphim-pwa-v3';
 const APP_SHELL = [
   '/',
-  '/index.html',
   '/manifest.webmanifest',
   '/logo-xphim.png',
   '/icons/favicon.png',
@@ -49,8 +48,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static assets/icons: stale-while-revalidate
-  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/')) {
+  // Static icons & manifest only: never cache hashed JS/CSS chunks or stale HTML
+  if (url.pathname.startsWith('/icons/') || url.pathname === '/manifest.webmanifest') {
     event.respondWith(
       caches.open(CACHE_NAME).then((cache) =>
         cache.match(request).then((cached) => {

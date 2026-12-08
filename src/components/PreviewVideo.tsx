@@ -44,12 +44,19 @@ export function PreviewVideo({
   };
 
   const tryPlay = (targetVideo: HTMLVideoElement) => {
+    targetVideo.setAttribute('playsinline', '');
+    targetVideo.setAttribute('webkit-playsinline', '');
     targetVideo.defaultMuted = true;
+    if (muted) {
+      targetVideo.muted = true;
+      targetVideo.setAttribute('muted', '');
+    }
     const playPromise = targetVideo.play();
     if (playPromise && typeof playPromise.catch === 'function') {
       playPromise.catch(() => {
         if (!targetVideo.muted) {
           targetVideo.muted = true;
+          targetVideo.setAttribute('muted', '');
           onAutoplayMutedRef.current?.();
           targetVideo.play().catch(() => {});
         }
@@ -102,8 +109,13 @@ export function PreviewVideo({
         if (cancelled || !videoRef.current) return;
 
         const targetVideo = videoRef.current;
+        targetVideo.setAttribute('playsinline', '');
+        targetVideo.setAttribute('webkit-playsinline', '');
         targetVideo.muted = muted;
         targetVideo.defaultMuted = true;
+        if (muted) {
+          targetVideo.setAttribute('muted', '');
+        }
 
         if (Hls.isSupported()) {
           const requestedStart = skipIntroSeconds ?? 90;

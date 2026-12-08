@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
 import type { MovieItem } from '../types/movie';
 
 interface ModalContextValue {
@@ -12,6 +13,11 @@ const ModalContext = createContext<ModalContextValue | null>(null);
 
 export function ModalProvider({ children }: { children: ReactNode }) {
   const [activeMovie, setActiveMovie] = useState<MovieItem | null>(null);
+  const location = useLocation();
+
+  useEffect(() => {
+    setActiveMovie(null);
+  }, [location.pathname]);
 
   const openMovieModal = useCallback((movie: MovieItem) => {
     setActiveMovie(movie);
