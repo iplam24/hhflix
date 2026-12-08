@@ -2,8 +2,17 @@ const PHIMAPI_BASE = 'https://phimapi.com';
 const PHIMAPI_CDN = 'https://phimimg.com';
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
+const SEARCH_CACHE_TTL_MS = 3 * 60 * 1000;
+const STALE_TTL_MS = 30 * 60 * 1000;
+const UPSTREAM_TIMEOUT_MS = 7000;
+const MAX_CACHE_ENTRIES = 400;
+const MAX_RATE_ENTRIES = 1000;
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_MAX_REQ = 120;
+const RETRY_DELAYS_MS = [200, 450];
+const RETRYABLE_STATUSES = new Set([408, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524]);
+const BROWSER_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 const VALID_LIST_SLUGS = new Set([
   'phim-bo',
@@ -16,47 +25,157 @@ const VALID_LIST_SLUGS = new Set([
 ]);
 
 const memoryCache = new Map();
-const inflightRequests = new Map();
 const rateMap = new Map();
 
-async function fetchJsonCached(url) {
-  const now = Date.now();
-  const cached = memoryCache.get(url);
-  if (cached && cached.expiresAt > now) {
-    return cached.value;
+function pruneMemoryCache(now) {
+  if (memoryCache.size < MAX_CACHE_ENTRIES) return;
+  for (const [key, entry] of memoryCache) {
+    if (!entry || entry.staleUntil <= now) {
+      memoryCache.delete(key);
+    }
   }
-
-  const inflight = inflightRequests.get(url);
-  if (inflight) {
-    return inflight;
+  while (memoryCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = memoryCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    memoryCache.delete(oldestKey);
   }
+}
 
-  const promise = (async () => {
+function pruneRateMap(now) {
+  if (rateMap.size < MAX_RATE_ENTRIES) return;
+  for (const [key, entry] of rateMap) {
+    if (!entry || entry.resetAt <= now) {
+      rateMap.delete(key);
+    }
+  }
+  while (rateMap.size >= MAX_RATE_ENTRIES) {
+    const oldestKey = rateMap.keys().next().value;
+    if (oldestKey === undefined) break;
+    rateMap.delete(oldestKey);
+  }
+}
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isRetryableError(err) {
+  if (!err) return false;
+  if (err.name === 'AbortError' || err.name === 'TimeoutError' || err instanceof SyntaxError) {
+    return true;
+  }
+  if (typeof err.status === 'number') {
+    return RETRYABLE_STATUSES.has(err.status);
+  }
+  return err instanceof TypeError;
+}
+
+async function fetchJsonAttempt(url, ttlSec) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+
+  try {
     const res = await fetch(url, {
       headers: {
         Accept: 'application/json',
-        'User-Agent': 'HHFLIX-Edge/1.0',
+        'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8',
+        'User-Agent': BROWSER_USER_AGENT,
+      },
+      signal: controller.signal,
+      cf: {
+        cacheTtl: ttlSec,
+        cacheEverything: true,
       },
     });
-    if (!res.ok) {
-      throw new Error(`Upstream error ${res.status}`);
-    }
-    const json = await res.json();
-    if (json && json.status !== false && json.status !== 'false') {
-      memoryCache.set(url, {
-        expiresAt: Date.now() + CACHE_TTL_MS,
-        value: json,
-      });
-    }
-    return json;
-  })();
 
-  inflightRequests.set(url, promise);
-  try {
-    return await promise;
+    if (!res.ok) {
+      const err = new Error(`Upstream error ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+
+    return await res.json();
   } finally {
-    inflightRequests.delete(url);
+    clearTimeout(timeoutId);
   }
+}
+
+async function fetchJsonCached(url, { ttlMs = CACHE_TTL_MS, ctx = null } = {}) {
+  const now = Date.now();
+  const cached = memoryCache.get(url);
+  if (cached && cached.freshUntil > now) {
+    return cached.value;
+  }
+
+  const edgeCache = typeof caches !== 'undefined' && caches.default ? caches.default : null;
+  const cacheReq = edgeCache ? new Request(url, { method: 'GET' }) : null;
+
+  if (edgeCache && cacheReq) {
+    try {
+      const edgeHit = await edgeCache.match(cacheReq);
+      if (edgeHit) {
+        const edgeJson = await edgeHit.json();
+        if (edgeJson && edgeJson.status !== false && edgeJson.status !== 'false') {
+          pruneMemoryCache(now);
+          memoryCache.set(url, {
+            value: edgeJson,
+            freshUntil: now + ttlMs,
+            staleUntil: now + STALE_TTL_MS,
+          });
+          return edgeJson;
+        }
+      }
+    } catch {
+      // Ignore edge cache read/parse errors and continue to upstream
+    }
+  }
+
+  const ttlSec = Math.max(60, Math.floor(ttlMs / 1000));
+  let lastError = null;
+
+  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt += 1) {
+    try {
+      const json = await fetchJsonAttempt(url, ttlSec);
+      if (json && json.status !== false && json.status !== 'false') {
+        const writeTime = Date.now();
+        pruneMemoryCache(writeTime);
+        memoryCache.set(url, {
+          value: json,
+          freshUntil: writeTime + ttlMs,
+          staleUntil: writeTime + STALE_TTL_MS,
+        });
+
+        if (edgeCache && cacheReq) {
+          const cacheRes = new Response(JSON.stringify(json), {
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Cache-Control': `public, max-age=${ttlSec}`,
+            },
+          });
+          const putPromise = edgeCache.put(cacheReq, cacheRes).catch(() => {});
+          if (ctx && typeof ctx.waitUntil === 'function') {
+            ctx.waitUntil(putPromise);
+          } else {
+            await putPromise;
+          }
+        }
+      }
+      return json;
+    } catch (err) {
+      lastError = err;
+      if (attempt < RETRY_DELAYS_MS.length && isRetryableError(err)) {
+        await delay(RETRY_DELAYS_MS[attempt]);
+        continue;
+      }
+      break;
+    }
+  }
+
+  if (cached && cached.staleUntil > Date.now()) {
+    return cached.value;
+  }
+
+  throw lastError;
 }
 
 function resolveImageUrl(url, cdn = PHIMAPI_CDN) {
@@ -84,6 +203,7 @@ function stripHtml(html) {
 }
 
 function normalizePhimApiItem(item, cdn) {
+  if (!item || typeof item !== 'object') return null;
   return {
     ...item,
     poster_url: resolveImageUrl(item.poster_url, cdn),
@@ -105,7 +225,7 @@ function mapLangToListSlug(sortLang) {
   return '';
 }
 
-async function fetchPhimApiCatalog(searchParams) {
+async function fetchPhimApiCatalog(searchParams, ctx = null) {
   const page = Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1);
   const limit = Math.min(64, Math.max(10, Number.parseInt(searchParams.get('limit') || '24', 10) || 24));
 
@@ -150,14 +270,16 @@ async function fetchPhimApiCatalog(searchParams) {
   // Default all latest movies across the full 30k+ catalog
   if (!endpointPath) {
     const url = `${PHIMAPI_BASE}/danh-sach/phim-moi-cap-nhat-v3?page=${page}`;
-    const raw = await fetchJsonCached(url);
+    const raw = await fetchJsonCached(url, { ttlMs: CACHE_TTL_MS, ctx });
     const cdn = raw?.pathImage || PHIMAPI_CDN;
-    const rawItems = Array.isArray(raw?.items) ? raw.items : [];
-    const items = rawItems.slice(0, limit).map((it) => normalizePhimApiItem(it, cdn));
+    const rawItems = Array.isArray(raw?.items)
+      ? raw.items.filter((it) => it && typeof it === 'object')
+      : [];
+    const items = rawItems.slice(0, limit).map((it) => normalizePhimApiItem(it, cdn)).filter(Boolean);
     const pag = raw?.pagination || {};
     const totalItems = pag.totalItems ?? items.length;
-    const totalItemsPerPage = pag.totalItemsPerPage ?? 24;
-    const totalPages = pag.totalPages ?? Math.max(1, Math.ceil(totalItems / Math.max(1, totalItemsPerPage)));
+    const totalItemsPerPage = Math.max(1, Number(pag.totalItemsPerPage) || 24);
+    const totalPages = pag.totalPages ?? Math.max(1, Math.ceil(totalItems / totalItemsPerPage));
 
     return {
       items,
@@ -172,15 +294,17 @@ async function fetchPhimApiCatalog(searchParams) {
   }
 
   const url = `${PHIMAPI_BASE}${endpointPath}?${query.toString()}`;
-  const raw = await fetchJsonCached(url);
+  const raw = await fetchJsonCached(url, { ttlMs: CACHE_TTL_MS, ctx });
   const cdn = raw?.data?.APP_DOMAIN_CDN_IMAGE || PHIMAPI_CDN;
-  const rawItems = Array.isArray(raw?.data?.items) ? raw.data.items : [];
-  const items = rawItems.map((it) => normalizePhimApiItem(it, cdn));
+  const rawItems = Array.isArray(raw?.data?.items)
+    ? raw.data.items.filter((it) => it && typeof it === 'object')
+    : [];
+  const items = rawItems.map((it) => normalizePhimApiItem(it, cdn)).filter(Boolean);
 
   const rawPag = raw?.data?.params?.pagination;
   const totalItems = rawPag?.totalItems ?? items.length;
-  const totalItemsPerPage = rawPag?.totalItemsPerPage ?? limit;
-  const totalPages = Math.max(1, Math.ceil(totalItems / Math.max(1, totalItemsPerPage)));
+  const totalItemsPerPage = Math.max(1, Number(rawPag?.totalItemsPerPage) || limit);
+  const totalPages = Math.max(1, Math.ceil(totalItems / totalItemsPerPage));
 
   return {
     items,
@@ -195,9 +319,9 @@ async function fetchPhimApiCatalog(searchParams) {
   };
 }
 
-async function handleTitleDetail(slug) {
+async function handleTitleDetail(slug, ctx = null) {
   const url = `${PHIMAPI_BASE}/phim/${encodeURIComponent(slug)}`;
-  const raw = await fetchJsonCached(url);
+  const raw = await fetchJsonCached(url, { ttlMs: CACHE_TTL_MS, ctx });
   if (!raw?.status || !raw?.movie) return null;
 
   const movie = {
@@ -227,32 +351,42 @@ async function handleTitleDetail(slug) {
   };
 }
 
-async function handleFind(keyword, page = 1, limit = 48) {
-  const trimmed = String(keyword || '').trim();
+async function handleFind(keyword, page = 1, limit = 48, ctx = null) {
+  const trimmed = String(keyword || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+  const safePage = Math.max(1, Number.isFinite(page) ? page : 1);
+  const safeLimit = Math.min(48, Math.max(1, Number.isFinite(limit) ? limit : 24));
+
   if (!trimmed) {
     return {
       items: [],
       cdnDomain: '',
-      pagination: { totalItems: 0, totalItemsPerPage: limit, currentPage: 1, totalPages: 1 },
+      pagination: {
+        totalItems: 0,
+        totalItemsPerPage: safeLimit,
+        currentPage: 1,
+        totalPages: 1,
+      },
     };
   }
 
   const searchParams = new URLSearchParams({
-    keyword: trimmed,
-    page: String(page),
-    limit: String(limit),
+    keyword: trimmed.toLowerCase(),
+    page: String(safePage),
+    limit: String(safeLimit),
   });
 
   const url = `${PHIMAPI_BASE}/v1/api/tim-kiem?${searchParams.toString()}`;
-  const raw = await fetchJsonCached(url);
+  const raw = await fetchJsonCached(url, { ttlMs: SEARCH_CACHE_TTL_MS, ctx });
   const cdn = raw?.data?.APP_DOMAIN_CDN_IMAGE || PHIMAPI_CDN;
-  const rawItems = Array.isArray(raw?.data?.items) ? raw.data.items : [];
-  const items = rawItems.map((item) => normalizePhimApiItem(item, cdn));
+  const rawItems = Array.isArray(raw?.data?.items)
+    ? raw.data.items.filter((item) => item && typeof item === 'object')
+    : [];
+  const items = rawItems.map((item) => normalizePhimApiItem(item, cdn)).filter(Boolean);
 
   const rawPag = raw?.data?.params?.pagination;
   const totalItems = rawPag?.totalItems ?? items.length;
-  const totalItemsPerPage = rawPag?.totalItemsPerPage ?? limit;
-  const totalPages = Math.max(1, Math.ceil(totalItems / Math.max(1, totalItemsPerPage)));
+  const totalItemsPerPage = Math.max(1, Number(rawPag?.totalItemsPerPage) || safeLimit);
+  const totalPages = Math.max(1, Math.ceil(totalItems / totalItemsPerPage));
 
   return {
     items,
@@ -260,7 +394,7 @@ async function handleFind(keyword, page = 1, limit = 48) {
     pagination: {
       totalItems,
       totalItemsPerPage,
-      currentPage: rawPag?.currentPage ?? page,
+      currentPage: rawPag?.currentPage ?? safePage,
       totalPages,
     },
   };
@@ -281,6 +415,7 @@ function checkRateLimit(clientIp) {
   const now = Date.now();
   const entry = rateMap.get(ip);
   if (!entry || entry.resetAt <= now) {
+    pruneRateMap(now);
     rateMap.set(ip, { count: 1, resetAt: now + RATE_WINDOW_MS });
     return true;
   }
@@ -320,7 +455,7 @@ function isAuthorizedClient(request) {
 /**
  * Pure Web-Standard handler for /api/v1/* (Cloudflare Workers + Node).
  */
-export async function handleWebApiRequest(request, clientIp = 'local') {
+export async function handleWebApiRequest(request, clientIp = 'local', ctx = null) {
   if (request.method !== 'GET') {
     return jsonResponse(405, { error: 'Method Not Allowed' });
   }
@@ -333,9 +468,10 @@ export async function handleWebApiRequest(request, clientIp = 'local') {
     return jsonResponse(429, { error: 'Too Many Requests' });
   }
 
+  let cleanPath = '/';
   try {
     const parsedUrl = new URL(request.url);
-    const cleanPath = parsedUrl.pathname.replace(/^\/api\/v1/, '') || '/';
+    cleanPath = parsedUrl.pathname.replace(/^\/api\/v1/, '') || '/';
 
     if (cleanPath === '/catalog') {
       const merged = parsedUrl.searchParams.get('merged');
@@ -345,7 +481,7 @@ export async function handleWebApiRequest(request, clientIp = 'local') {
         const results = await Promise.all(
           cats.map((cat) => {
             const p = new URLSearchParams({ category: cat, page: '1', limit: limitPerCat });
-            return fetchPhimApiCatalog(p).catch(() => ({ items: [] }));
+            return fetchPhimApiCatalog(p, ctx).catch(() => ({ items: [] }));
           })
         );
         const seen = new Set();
@@ -361,7 +497,7 @@ export async function handleWebApiRequest(request, clientIp = 'local') {
         return jsonResponse(200, { items });
       }
 
-      const data = await fetchPhimApiCatalog(parsedUrl.searchParams);
+      const data = await fetchPhimApiCatalog(parsedUrl.searchParams, ctx);
       return jsonResponse(200, data);
     }
 
@@ -370,7 +506,7 @@ export async function handleWebApiRequest(request, clientIp = 'local') {
       if (!slug) {
         return jsonResponse(400, { error: 'Missing title slug' });
       }
-      const data = await handleTitleDetail(slug);
+      const data = await handleTitleDetail(slug, ctx);
       if (!data) {
         return jsonResponse(404, { error: 'Không tìm thấy phim' });
       }
@@ -381,14 +517,16 @@ export async function handleWebApiRequest(request, clientIp = 'local') {
       const q = parsedUrl.searchParams.get('q') || '';
       const page = Number.parseInt(parsedUrl.searchParams.get('page') || '1', 10) || 1;
       const limit = Number.parseInt(parsedUrl.searchParams.get('limit') || '48', 10) || 48;
-      const data = await handleFind(q, page, limit);
+      const data = await handleFind(q, page, limit, ctx);
       return jsonResponse(200, data);
     }
 
     return jsonResponse(404, { error: 'Not Found' });
   } catch (err) {
+    const message = err instanceof Error ? err.message : 'Service Unavailable';
+    console.error(JSON.stringify({ level: 'error', path: cleanPath, error: message }));
     return jsonResponse(502, {
-      error: err instanceof Error ? err.message : 'Service Unavailable',
+      error: message,
     });
   }
 }

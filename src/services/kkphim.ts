@@ -6,6 +6,8 @@ import type {
 
 const API_BASE = '/api/v1';
 const CACHE_TTL_MS = 5 * 60 * 1000;
+const TRANSIENT_HTTP_STATUSES = new Set([429, 502, 503, 504]);
+const RETRY_DELAY_MS = 350;
 
 interface CacheEntry<T> {
   expiresAt: number;
@@ -15,11 +17,72 @@ interface CacheEntry<T> {
 const memoryCache = new Map<string, CacheEntry<unknown>>();
 const inflightRequests = new Map<string, Promise<unknown>>();
 
-async function fetchJsonCached<T>(url: string): Promise<T> {
+function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+async function fetchJsonOnce<T>(url: string, signal?: AbortSignal): Promise<T> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const response = await fetch(url, {
+        headers: {
+          Accept: 'application/json',
+          'X-HH-Client': 'hhflix-web',
+        },
+        signal,
+      });
+
+      if (!response.ok) {
+        if (attempt === 0 && TRANSIENT_HTTP_STATUSES.has(response.status) && !signal?.aborted) {
+          await sleepWithAbort(RETRY_DELAY_MS, signal);
+          continue;
+        }
+        throw new Error(`Lỗi tải dữ liệu (${response.status})`);
+      }
+
+      const json = (await response.json()) as T;
+      memoryCache.set(url, {
+        expiresAt: Date.now() + CACHE_TTL_MS,
+        value: json,
+      });
+      return json;
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw err;
+      }
+      if (attempt === 0 && err instanceof TypeError && !signal?.aborted) {
+        await sleepWithAbort(RETRY_DELAY_MS, signal);
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw new Error('Lỗi tải dữ liệu');
+}
+
+async function fetchJsonCached<T>(url: string, signal?: AbortSignal): Promise<T> {
   const now = Date.now();
   const cached = memoryCache.get(url);
   if (cached && cached.expiresAt > now) {
     return cached.value as T;
+  }
+
+  if (signal) {
+    return fetchJsonOnce<T>(url, signal);
   }
 
   const inflight = inflightRequests.get(url);
@@ -27,24 +90,7 @@ async function fetchJsonCached<T>(url: string): Promise<T> {
     return inflight as Promise<T>;
   }
 
-  const promise = (async () => {
-    const response = await fetch(url, {
-      headers: {
-        Accept: 'application/json',
-        'X-HH-Client': 'hhflix-web',
-      },
-    });
-    if (!response.ok) {
-      throw new Error(`Lỗi tải dữ liệu (${response.status})`);
-    }
-    const json = (await response.json()) as T;
-    memoryCache.set(url, {
-      expiresAt: Date.now() + CACHE_TTL_MS,
-      value: json,
-    });
-    return json;
-  })();
-
+  const promise = fetchJsonOnce<T>(url);
   inflightRequests.set(url, promise);
   try {
     return await promise;
@@ -158,10 +204,11 @@ export async function fetchMovieDetail(slug: string): Promise<MovieDetailRespons
 export async function searchMovies(
   keyword: string,
   page = 1,
-  limit = 48
+  limit = 48,
+  signal?: AbortSignal
 ): Promise<MovieListResult> {
-  const trimmed = keyword.trim();
-  if (!trimmed) {
+  const normalized = keyword.replace(/\s+/g, ' ').trim().slice(0, 100);
+  if (!normalized) {
     return {
       items: [],
       cdnDomain: '',
@@ -170,12 +217,12 @@ export async function searchMovies(
   }
 
   const search = new URLSearchParams({
-    q: trimmed,
+    q: normalized.toLowerCase(),
     page: String(page),
     limit: String(limit),
   });
 
-  return fetchJsonCached<MovieListResult>(`${API_BASE}/find?${search.toString()}`);
+  return fetchJsonCached<MovieListResult>(`${API_BASE}/find?${search.toString()}`, signal);
 }
 
 export const searchDonghua = searchMovies;

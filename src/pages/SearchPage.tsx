@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Clock, Search, X } from 'lucide-react';
+import { Clock, RotateCcw, Search, X } from 'lucide-react';
 import { BrandLoader } from '../components/BrandLoader';
 import { MovieCard } from '../components/MovieCard';
 import { useLanguage } from '../context/LanguageContext';
@@ -24,6 +24,7 @@ export function SearchPage() {
   const [recent, setRecent] = useState<string[]>(() => getRecentSearches());
   const [recommended, setRecommended] = useState<MovieItem[]>([]);
   const [loadingRecs, setLoadingRecs] = useState(true);
+  const [retryNonce, setRetryNonce] = useState(0);
   const { t } = useLanguage();
 
   useEffect(() => {
@@ -33,7 +34,7 @@ export function SearchPage() {
   useEffect(() => {
     let cancelled = false;
     setLoadingRecs(true);
-    fetchMovieList({ page: 1, limit: 12 })
+    fetchMovieList({ page: 1, limit: 16 })
       .then((res) => {
         if (!cancelled) {
           setRecommended((res.items ?? []).slice(0, 8));
@@ -60,29 +61,32 @@ export function SearchPage() {
     }
 
     let cancelled = false;
+    const controller = new AbortController();
     setLoading(true);
     setError(null);
 
     const timer = window.setTimeout(() => {
-      searchMovies(trimmed)
+      searchMovies(trimmed, 1, 48, controller.signal)
         .then((res) => {
           if (!cancelled) setItems(res.items);
         })
         .catch((err) => {
-          if (!cancelled) {
-            setError(err instanceof Error ? err.message : t.search.searchError);
+          if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) {
+            return;
           }
+          setError(err instanceof Error ? err.message : t.search.searchError);
         })
         .finally(() => {
           if (!cancelled) setLoading(false);
         });
-    }, 240);
+    }, 300);
 
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      controller.abort();
     };
-  }, [initialQ, t.search.searchError]);
+  }, [initialQ, t.search.searchError, retryNonce]);
 
   const applyKeyword = (kw: string, saveToRecent = false) => {
     setInput(kw);
@@ -202,8 +206,16 @@ export function SearchPage() {
           )}
         </section>
       ) : error ? (
-        <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
-          {error}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setRetryNonce((n) => n + 1)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-red-400/30 bg-red-500/20 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-500/30 cursor-pointer"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>{t.search.retry}</span>
+          </button>
         </div>
       ) : items.length > 0 ? (
         <>
