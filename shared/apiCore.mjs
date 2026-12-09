@@ -706,7 +706,7 @@ async function handleTitleDetail(slug, ctx = null) {
     const query = vsmovData.movie.origin_name || vsmovData.movie.name;
     if (query) {
       try {
-        const res = await searchPhimApiRaw(query, 1, 8, ctx);
+        const res = await searchPhimApiRaw(query, 1, 8, '', ctx);
         const match = res.items.find((cand) => isSameMovie(vsmovData.movie, cand));
         if (match && match.slug) {
           phimData = await fetchPhimApiDetailRaw(match.slug, ctx);
