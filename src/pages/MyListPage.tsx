@@ -37,6 +37,7 @@ export function MyListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = useState<LibraryTab>(() => parseTab(searchParams.get('tab')));
   const [confirmReset, setConfirmReset] = useState(false);
+  const [yearFilter, setYearFilter] = useState('');
 
   const { myList, removeFromMyList } = useMyList();
   const {
@@ -132,6 +133,22 @@ export function MyListPage() {
     history.length
   );
 
+  const availableYears = useMemo(() => {
+    const years = new Set<number>();
+    for (const item of myList) {
+      if (item.year && Number.isFinite(item.year)) {
+        years.add(item.year);
+      }
+    }
+    return Array.from(years).sort((a, b) => b - a);
+  }, [myList]);
+
+  const filteredMyList = useMemo(() => {
+    if (!yearFilter) return myList;
+    const target = Number(yearFilter);
+    return myList.filter((item) => item.year === target);
+  }, [myList, yearFilter]);
+
   return (
     <main className="mx-auto min-h-screen max-w-[1600px] px-4 pt-24 pb-24 md:pb-12 sm:px-8 lg:px-12">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
@@ -201,42 +218,62 @@ export function MyListPage() {
             </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
-            {myList.map((item) => {
-              const epAlert = newEpisodeAlerts[item.slug];
-              return (
-                <div key={item.slug} className="relative group/saved [&>div]:w-full">
-                  <MovieCard
-                    movie={{
-                      _id: item.slug,
-                      slug: item.slug,
-                      name: item.name,
-                      origin_name: item.origin_name,
-                      type: 'movie',
-                      thumb_url: item.thumb_url,
-                      poster_url: item.poster_url,
-                      year: item.year,
-                      quality: item.quality,
-                      episode_current: epAlert?.latestLabel || item.episode_current,
-                      lang: item.lang,
-                    }}
-                  />
-                  {epAlert && (
-                    <span className="pointer-events-none absolute top-2 right-2 z-20 rounded bg-emerald-500 px-2 py-0.5 text-[10px] font-extrabold text-black shadow">
-                      {t.rows.newEpisodeBadge} • {epAlert.latestLabel}
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => removeFromMyList(item.slug)}
-                    title={t.myList.removeFromList}
-                    className="absolute top-2 left-2 z-30 flex h-7 w-7 items-center justify-center rounded-full bg-black/80 text-neutral-300 opacity-0 transition-opacity hover:bg-white hover:text-black group-hover/saved:opacity-100 cursor-pointer"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-              );
-            })}
+          <div className="space-y-4">
+            {availableYears.length > 0 && (
+              <div className="flex justify-end">
+                <select
+                  value={yearFilter}
+                  onChange={(e) => setYearFilter(e.target.value)}
+                  aria-label={t.browse.filterYear}
+                  className="rounded-lg border border-white/15 bg-[#11131A] px-3 py-1.5 text-xs sm:text-sm text-white outline-none focus:border-white/40 cursor-pointer"
+                >
+                  <option value="">{t.browse.allYears}</option>
+                  {availableYears.map((y) => (
+                    <option key={y} value={String(y)}>
+                      {t.browse.yearPrefix} {y}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
+              {filteredMyList.map((item) => {
+                const epAlert = newEpisodeAlerts[item.slug];
+                return (
+                  <div key={item.slug} className="relative group/saved [&>div]:w-full">
+                    <MovieCard
+                      movie={{
+                        _id: item.slug,
+                        slug: item.slug,
+                        name: item.name,
+                        origin_name: item.origin_name,
+                        type: 'movie',
+                        thumb_url: item.thumb_url,
+                        poster_url: item.poster_url,
+                        year: item.year,
+                        quality: item.quality,
+                        episode_current: epAlert?.latestLabel || item.episode_current,
+                        lang: item.lang,
+                      }}
+                    />
+                    {epAlert && (
+                      <span className="pointer-events-none absolute top-2 right-2 z-20 rounded bg-emerald-500 px-2 py-0.5 text-[10px] font-extrabold text-black shadow">
+                        {t.rows.newEpisodeBadge} • {epAlert.latestLabel}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => removeFromMyList(item.slug)}
+                      title={t.myList.removeFromList}
+                      className="absolute top-2 left-2 z-30 flex h-7 w-7 items-center justify-center rounded-full bg-black/80 text-neutral-300 opacity-0 transition-opacity hover:bg-white hover:text-black group-hover/saved:opacity-100 cursor-pointer"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )
       ) : tab === 'history' ? (

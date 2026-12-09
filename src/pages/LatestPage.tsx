@@ -5,7 +5,7 @@ import { BrandLoader } from '../components/BrandLoader';
 import { MovieCard } from '../components/MovieCard';
 import { useLanguage } from '../context/LanguageContext';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
-import { fetchMovieList } from '../services/kkphim';
+import { fetchMovieList, MOVIE_YEARS } from '../services/kkphim';
 import type { MovieItem, PaginationInfo } from '../types/movie';
 
 type LatestFilter = 'all' | 'phim-bo' | 'phim-le' | 'hoat-hinh' | 'phim-thuyet-minh';
@@ -39,6 +39,7 @@ function formatViDate(iso?: string): string {
 export function LatestPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const filter = (searchParams.get('tab') || 'all') as LatestFilter;
+  const year = searchParams.get('year') || '';
   const page = Math.max(1, Number(searchParams.get('page') || '1') || 1);
 
   const [items, setItems] = useState<MovieItem[]>([]);
@@ -57,6 +58,7 @@ export function LatestPage() {
       page,
       limit: 24,
       list: filter === 'all' ? undefined : filter,
+      year: year || undefined,
       sort_field: 'modified.time',
       sort_type: 'desc',
     })
@@ -78,11 +80,19 @@ export function LatestPage() {
     return () => {
       cancelled = true;
     };
-  }, [page, filter]);
+  }, [page, filter, year]);
 
   const setFilter = (nextFilter: LatestFilter) => {
     const next = new URLSearchParams();
     if (nextFilter !== 'all') next.set('tab', nextFilter);
+    if (year) next.set('year', year);
+    setSearchParams(next);
+  };
+
+  const setYearFilter = (nextYear: string) => {
+    const next = new URLSearchParams();
+    if (filter !== 'all') next.set('tab', filter);
+    if (nextYear) next.set('year', nextYear);
     setSearchParams(next);
   };
 
@@ -141,29 +151,45 @@ export function LatestPage() {
           </p>
         </div>
 
-        <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-2 pb-1">
-          {(
-            [
-              { id: 'all', label: t.latest.allLatest },
-              { id: 'phim-bo', label: t.latest.latestSeries },
-              { id: 'phim-le', label: t.latest.latestMovies },
-              { id: 'hoat-hinh', label: t.latest.latestAnime },
-              { id: 'phim-thuyet-minh', label: t.latest.latestDubbed },
-            ] as const
-          ).map((pill) => (
-            <button
-              key={pill.id}
-              type="button"
-              onClick={() => setFilter(pill.id)}
-              className={`shrink-0 rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition cursor-pointer ${
-                filter === pill.id
-                  ? 'bg-white text-black font-bold shadow'
-                  : 'bg-white/[0.06] text-neutral-300 hover:bg-white/15 hover:text-white'
-              }`}
-            >
-              {pill.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-1 min-w-0 flex-nowrap overflow-x-auto no-scrollbar sm:flex-none sm:flex-wrap items-center gap-2 pb-1 sm:pb-0">
+            {(
+              [
+                { id: 'all', label: t.latest.allLatest },
+                { id: 'phim-bo', label: t.latest.latestSeries },
+                { id: 'phim-le', label: t.latest.latestMovies },
+                { id: 'hoat-hinh', label: t.latest.latestAnime },
+                { id: 'phim-thuyet-minh', label: t.latest.latestDubbed },
+              ] as const
+            ).map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setFilter(pill.id)}
+                className={`shrink-0 rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                  filter === pill.id
+                    ? 'bg-white text-black font-bold shadow'
+                    : 'bg-white/[0.06] text-neutral-300 hover:bg-white/15 hover:text-white'
+                }`}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
+
+          <select
+            value={year}
+            onChange={(e) => setYearFilter(e.target.value)}
+            aria-label={t.browse.filterYear}
+            className="shrink-0 rounded-lg border border-white/15 bg-[#11131A] px-3 py-1.5 text-xs sm:text-sm text-white outline-none focus:border-white/40 cursor-pointer"
+          >
+            <option value="">{t.browse.allYears}</option>
+            {MOVIE_YEARS.map((y) => (
+              <option key={y} value={y}>
+                {t.browse.yearPrefix} {y}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 

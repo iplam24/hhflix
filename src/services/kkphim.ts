@@ -172,6 +172,26 @@ export const MOVIE_COUNTRIES: FilterOption[] = [
   { slug: 'an-do', label: 'Ấn Độ' },
 ];
 
+export const MOVIE_YEARS: string[] = [
+  '2026',
+  '2025',
+  '2024',
+  '2023',
+  '2022',
+  '2021',
+  '2020',
+  '2019',
+  '2018',
+  '2017',
+  '2016',
+  '2015',
+  '2014',
+  '2013',
+  '2012',
+  '2011',
+  '2010',
+];
+
 export async function fetchMovieList(
   params: MovieQueryParams = {}
 ): Promise<MovieListResult> {
@@ -216,10 +236,12 @@ export async function searchMovies(
   keyword: string,
   page = 1,
   limit = 48,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  year?: string
 ): Promise<MovieListResult> {
   const normalized = keyword.replace(/\s+/g, ' ').trim().slice(0, 100);
-  if (!normalized) {
+  const cleanYear = (year || '').trim();
+  if (!normalized && !cleanYear) {
     return {
       items: [],
       cdnDomain: '',
@@ -228,10 +250,11 @@ export async function searchMovies(
   }
 
   const search = new URLSearchParams({
-    q: normalized.toLowerCase(),
     page: String(page),
     limit: String(limit),
   });
+  if (normalized) search.set('q', normalized.toLowerCase());
+  if (cleanYear) search.set('year', cleanYear);
 
   return fetchJsonCached<MovieListResult>(`${API_BASE}/find?${search.toString()}`, signal);
 }

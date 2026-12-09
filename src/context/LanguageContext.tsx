@@ -58,6 +58,9 @@ const VI = {
     searchError: 'Lỗi tìm kiếm',
     shortcutHint: 'Phím tắt: / hoặc Ctrl+K',
     submitBtn: 'Tìm',
+    byYearTitle: 'Theo năm phát hành',
+    allYears: 'Tất cả năm',
+    yearPrefix: 'Năm',
   },
   hero: {
     playNow: 'Phát ngay',
@@ -497,6 +500,9 @@ const EN: Translations = {
     searchError: 'Search error',
     shortcutHint: 'Shortcut: / or Ctrl+K',
     submitBtn: 'Search',
+    byYearTitle: 'Browse by year',
+    allYears: 'All years',
+    yearPrefix: 'Year',
   },
   hero: {
     playNow: 'Play now',

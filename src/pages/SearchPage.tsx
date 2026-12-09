@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Clock, RotateCcw, Search, X } from 'lucide-react';
+import { Calendar, Clock, RotateCcw, Search, X } from 'lucide-react';
 import { MovieCard } from '../components/MovieCard';
 import { useLanguage } from '../context/LanguageContext';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
-import { fetchMovieList, searchMovies } from '../services/kkphim';
+import { fetchMovieList, MOVIE_YEARS, searchMovies } from '../services/kkphim';
 import type { MovieItem } from '../types/movie';
 import {
   addRecentSearch,
@@ -16,8 +16,10 @@ import {
 
 export function SearchPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialQ = searchParams.get('q') || '';
-  const [input, setInput] = useState(initialQ);
+  const urlQ = searchParams.get('q') || '';
+  const selectedYear = searchParams.get('year') || '';
+
+  const [input, setInput] = useState(urlQ);
   const [items, setItems] = useState<MovieItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,13 +30,25 @@ export function SearchPage() {
   const inputRef = useRef<HTMLInputElement>(null);
   const touchStartYRef = useRef<number | null>(null);
   const { t } = useLanguage();
+
+  const titleDetail = [
+    urlQ.trim() ? `"${urlQ.trim()}"` : '',
+    selectedYear ? `${t.search.yearPrefix} ${selectedYear}` : '',
+  ]
+    .filter(Boolean)
+    .join(' • ');
+
   useDocumentTitle(
-    initialQ.trim() ? `${t.search.pageTitle}: "${initialQ.trim()}"` : t.search.pageTitle
+    titleDetail ? `${t.search.pageTitle}: ${titleDetail}` : t.search.pageTitle
   );
 
+  // Sync external URL changes (chips, Back/Forward, NavbarSearch) without stealing focus or eating trailing spaces while typing
   useEffect(() => {
-    setInput(initialQ);
-  }, [initialQ]);
+    const currentTrimmed = inputRef.current?.value.trim() ?? '';
+    if (urlQ.trim() !== currentTrimmed) {
+      setInput(urlQ);
+    }
+  }, [urlQ]);
 
   useEffect(() => {
     const onTouchStart = (e: TouchEvent) => {
@@ -78,11 +92,14 @@ export function SearchPage() {
   }, []);
 
   useEffect(() => {
-    const trimmed = initialQ.trim();
-    if (!trimmed) {
+    const trimmed = input.trim();
+    if (!trimmed && !selectedYear) {
       setItems([]);
       setLoading(false);
       setError(null);
+      if (searchParams.get('q') || searchParams.get('year')) {
+        setSearchParams({}, { replace: true });
+      }
       return;
     }
 
@@ -92,7 +109,16 @@ export function SearchPage() {
     setError(null);
 
     const timer = window.setTimeout(() => {
-      searchMovies(trimmed, 1, 48, controller.signal)
+      const currentUrlQ = searchParams.get('q') || '';
+      const currentUrlYear = searchParams.get('year') || '';
+      if (trimmed !== currentUrlQ || selectedYear !== currentUrlYear) {
+        const nextParams: Record<string, string> = {};
+        if (trimmed) nextParams.q = trimmed;
+        if (selectedYear) nextParams.year = selectedYear;
+        setSearchParams(nextParams, { replace: true });
+      }
+
+      searchMovies(trimmed, 1, 48, controller.signal, selectedYear || undefined)
         .then((res) => {
           if (!cancelled) setItems(res.items);
         })
@@ -112,22 +138,52 @@ export function SearchPage() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [initialQ, t.search.searchError, retryNonce]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [input, selectedYear, t.search.searchError, retryNonce]);
 
-  const applyKeyword = (kw: string, saveToRecent = false, replaceHistory = false) => {
+  const applyQuickKeyword = (kw: string, saveToRecent = true) => {
     setInput(kw);
     const trimmed = kw.trim();
-    setSearchParams(trimmed ? { q: trimmed } : {}, { replace: replaceHistory });
+    const nextParams: Record<string, string> = {};
+    if (trimmed) nextParams.q = trimmed;
+    if (selectedYear) nextParams.year = selectedYear;
+    setSearchParams(nextParams);
     if (saveToRecent && trimmed) {
       setRecent(addRecentSearch(trimmed));
     }
+    inputRef.current?.blur();
+  };
+
+  const selectYear = (nextYear: string) => {
+    const nextParams: Record<string, string> = {};
+    const trimmed = input.trim();
+    if (trimmed) nextParams.q = trimmed;
+    if (nextYear) nextParams.year = nextYear;
+    setSearchParams(nextParams);
+    inputRef.current?.blur();
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    applyKeyword(input, true, false);
+    const trimmed = input.trim();
+    const nextParams: Record<string, string> = {};
+    if (trimmed) nextParams.q = trimmed;
+    if (selectedYear) nextParams.year = selectedYear;
+    setSearchParams(nextParams);
+    if (trimmed) {
+      setRecent(addRecentSearch(trimmed));
+    }
     inputRef.current?.blur();
   };
+
+  const activeQueryLabel = [
+    input.trim() ? `"${input.trim()}"` : '',
+    selectedYear ? `${t.search.yearPrefix} ${selectedYear}` : '',
+  ]
+    .filter(Boolean)
+    .join(' • ');
+
+  const hasQueryOrYear = Boolean(input.trim() || selectedYear);
 
   return (
     <main className="mx-auto min-h-screen max-w-[1600px] px-4 pt-[calc(5rem+env(safe-area-inset-top))] sm:pt-24 pb-24 md:pb-12 sm:px-8 lg:px-12">
@@ -135,6 +191,7 @@ export function SearchPage() {
         <h1 className="text-xl sm:text-3xl font-extrabold text-white">
           {t.search.pageTitle}
         </h1>
+
         <form onSubmit={handleSubmit} className="mt-3 sm:mt-4 flex items-center gap-2">
           <div className="relative flex-1 min-w-0">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 sm:h-5 sm:w-5 -translate-y-1/2 text-neutral-400" />
@@ -148,7 +205,7 @@ export function SearchPage() {
               autoCapitalize="none"
               spellCheck={false}
               value={input}
-              onChange={(e) => applyKeyword(e.target.value, false, true)}
+              onChange={(e) => setInput(e.target.value)}
               placeholder={t.search.searchPlaceholder}
               className="h-11 sm:h-12 w-full appearance-none [-webkit-appearance:none] rounded-xl border border-white/15 bg-[#11131A] pl-10 sm:pl-11 pr-9 text-base text-white placeholder-neutral-500 outline-none focus:border-white/40 [&::-webkit-search-cancel-button]:appearance-none"
             />
@@ -156,7 +213,7 @@ export function SearchPage() {
               <button
                 type="button"
                 onClick={() => {
-                  applyKeyword('', false, true);
+                  setInput('');
                   inputRef.current?.focus();
                 }}
                 aria-label={t.search.clear}
@@ -174,8 +231,54 @@ export function SearchPage() {
           </button>
         </form>
 
+        {/* Year Filter Select + Quick Year Pills */}
+        <div className="mt-3 flex items-center gap-2">
+          <div className="relative shrink-0">
+            <Calendar className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-neutral-400" />
+            <select
+              value={selectedYear}
+              onChange={(e) => selectYear(e.target.value)}
+              aria-label={t.browse.filterYear}
+              className={`h-8 appearance-none [-webkit-appearance:none] rounded-lg border pl-8 pr-3 text-xs font-semibold outline-none transition cursor-pointer ${
+                selectedYear
+                  ? 'border-white/40 bg-white text-black'
+                  : 'border-white/15 bg-[#11131A] text-neutral-200 hover:border-white/30'
+              }`}
+            >
+              <option value="" className="bg-[#11131A] text-white">
+                {t.search.allYears}
+              </option>
+              {MOVIE_YEARS.map((y) => (
+                <option key={y} value={y} className="bg-[#11131A] text-white">
+                  {t.search.yearPrefix} {y}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-1 min-w-0 flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-1.5">
+            {MOVIE_YEARS.slice(0, 8).map((y) => {
+              const active = selectedYear === y;
+              return (
+                <button
+                  key={y}
+                  type="button"
+                  onClick={() => selectYear(active ? '' : y)}
+                  className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
+                    active
+                      ? 'bg-white text-black font-bold'
+                      : 'border border-white/10 bg-white/[0.04] text-neutral-300 hover:border-white/25 hover:text-white'
+                  }`}
+                >
+                  {y}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {recent.length > 0 && (
-          <div className="mt-3.5">
+          <div className="mt-3">
             <div className="flex items-center justify-between text-xs">
               <span className="inline-flex items-center gap-1 font-medium text-neutral-400">
                 <Clock className="h-3.5 w-3.5" />
@@ -197,10 +300,7 @@ export function SearchPage() {
                 >
                   <button
                     type="button"
-                    onClick={() => {
-                      applyKeyword(term, true, false);
-                      inputRef.current?.blur();
-                    }}
+                    onClick={() => applyQuickKeyword(term, true)}
                     className="py-1 pl-3 pr-1.5 font-medium cursor-pointer"
                   >
                     {term}
@@ -225,10 +325,7 @@ export function SearchPage() {
             <button
               key={kw}
               type="button"
-              onClick={() => {
-                applyKeyword(kw, true, false);
-                inputRef.current?.blur();
-              }}
+              onClick={() => applyQuickKeyword(kw, true)}
               className="shrink-0 rounded-md border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-neutral-300 transition-colors hover:border-white/25 hover:bg-white/10 hover:text-white cursor-pointer"
             >
               {kw}
@@ -237,7 +334,7 @@ export function SearchPage() {
         </div>
       </div>
 
-      {!initialQ.trim() ? (
+      {!hasQueryOrYear ? (
         <section className="space-y-3 sm:space-y-4">
           <h2 className="text-base sm:text-xl font-bold text-white">
             {t.search.recommendedTitle}
@@ -279,7 +376,7 @@ export function SearchPage() {
           <div className="mb-3 sm:mb-4 flex items-center gap-2 text-xs sm:text-sm text-neutral-400">
             <p>
               {t.search.foundPrefix} <strong className="text-white">{items.length}</strong>{' '}
-              {t.search.foundMiddle} <span className="text-white">"{initialQ}"</span>
+              {t.search.foundMiddle} <span className="text-white">{activeQueryLabel}</span>
             </p>
             {loading && (
               <span
@@ -305,7 +402,7 @@ export function SearchPage() {
       ) : (
         <div className="rounded-xl border border-white/10 bg-[#11131A] py-14 text-center">
           <p className="text-base font-semibold text-neutral-200">
-            {t.search.noResults} "{initialQ}".
+            {t.search.noResults} {activeQueryLabel}.
           </p>
           <p className="mt-1 text-xs text-neutral-400">{t.search.noResultsHint}</p>
         </div>

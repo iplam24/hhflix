@@ -555,12 +555,15 @@ async function fetchPhimApiDetailRaw(slug, ctx = null) {
   }
 }
 
-async function searchPhimApiRaw(keyword, page = 1, limit = 48, ctx = null) {
+async function searchPhimApiRaw(keyword, page = 1, limit = 48, year = '', ctx = null) {
   const searchParams = new URLSearchParams({
     keyword: String(keyword || '').trim().toLowerCase(),
     page: String(page),
     limit: String(limit),
   });
+  if (year) {
+    searchParams.set('year', String(year));
+  }
   const url = `${PHIMAPI_BASE}/v1/api/tim-kiem?${searchParams.toString()}`;
   const raw = await fetchJsonCached(url, { ttlMs: SEARCH_CACHE_TTL_MS, ctx });
   const cdn = raw?.data?.APP_DOMAIN_CDN_IMAGE || PHIMAPI_CDN;
@@ -751,12 +754,14 @@ async function handleTitleDetail(slug, ctx = null) {
   };
 }
 
-async function handleFind(keyword, page = 1, limit = 48, ctx = null) {
+async function handleFind(keyword, page = 1, limit = 48, year = '', ctx = null) {
   const trimmed = String(keyword || '').replace(/\s+/g, ' ').trim().slice(0, 100);
   const safePage = Math.max(1, Number.isFinite(page) ? page : 1);
   const safeLimit = Math.min(48, Math.max(1, Number.isFinite(limit) ? limit : 24));
+  const rawYear = String(year || '').trim();
+  const safeYear = /^(19|20)\d{2}$/.test(rawYear) ? rawYear : '';
 
-  if (!trimmed) {
+  if (!trimmed && !safeYear) {
     return {
       items: [],
       cdnDomain: '',
@@ -769,9 +774,23 @@ async function handleFind(keyword, page = 1, limit = 48, ctx = null) {
     };
   }
 
+  // Year-only search (either explicit ?year=YYYY or pure 4-digit year typed in keyword)
+  const isPureYearQuery = !safeYear && /^(19|20)\d{2}$/.test(trimmed);
+  if ((!trimmed && safeYear) || isPureYearQuery) {
+    const targetYear = safeYear || trimmed;
+    return fetchPhimApiCatalog(
+      new URLSearchParams({
+        year: targetYear,
+        page: String(safePage),
+        limit: String(safeLimit),
+      }),
+      ctx
+    );
+  }
+
   const normalizedQuery = trimmed.toLowerCase();
   const [phimSearchRes, vsmovSearchRes] = await Promise.allSettled([
-    searchPhimApiRaw(normalizedQuery, safePage, safeLimit, ctx),
+    searchPhimApiRaw(normalizedQuery, safePage, safeLimit, safeYear, ctx),
     safePage === 1 ? searchVsmovItems(normalizedQuery, Math.min(24, safeLimit), ctx) : Promise.resolve([]),
   ]);
 
@@ -797,8 +816,15 @@ async function handleFind(keyword, page = 1, limit = 48, ctx = null) {
     }
   }
 
-  const items = mergedItems.slice(0, safeLimit);
-  const totalItems = Math.max(phimSearch.totalItems, items.length);
+  const yearNum = safeYear ? Number(safeYear) : 0;
+  const yearFiltered = yearNum
+    ? mergedItems.filter((item) => item.year && Number(item.year) === yearNum)
+    : mergedItems;
+
+  const items = yearFiltered.slice(0, safeLimit);
+  const totalItems = yearNum
+    ? items.length
+    : Math.max(phimSearch.totalItems, items.length);
   const totalItemsPerPage = Math.max(1, phimSearch.totalItemsPerPage || safeLimit);
   const totalPages = Math.max(1, Math.ceil(totalItems / totalItemsPerPage));
 
@@ -1051,7 +1077,8 @@ export async function handleWebApiRequest(request, clientIp = 'local', ctx = nul
       const q = parsedUrl.searchParams.get('q') || '';
       const page = Number.parseInt(parsedUrl.searchParams.get('page') || '1', 10) || 1;
       const limit = Number.parseInt(parsedUrl.searchParams.get('limit') || '48', 10) || 48;
-      const data = await handleFind(q, page, limit, ctx);
+      const year = parsedUrl.searchParams.get('year') || '';
+      const data = await handleFind(q, page, limit, year, ctx);
       return encodedJsonResponse(200, data);
     }
 

@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Clock, Play, RotateCcw, Search, TrendingUp, X } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useMovieModal } from '../context/ModalContext';
-import { fetchMovieList, searchMovies } from '../services/kkphim';
+import { fetchMovieList, MOVIE_YEARS, searchMovies } from '../services/kkphim';
 import type { MovieItem } from '../types/movie';
 import { getBackdropUrl, getPosterUrl } from '../utils/format';
 import {
@@ -60,7 +60,11 @@ export function NavbarSearch() {
   const dismissKeyboard = useCallback(() => {
     inputRef.current?.blur();
     const active = document.activeElement as HTMLElement | null;
-    if (active && typeof active.blur === 'function') {
+    if (
+      active &&
+      containerRef.current?.contains(active) &&
+      typeof active.blur === 'function'
+    ) {
       active.blur();
     }
   }, []);
@@ -70,7 +74,7 @@ export function NavbarSearch() {
     setActiveIdx(-1);
     setSearchOpen(false);
     dismissKeyboard();
-  }, [location.pathname, location.search, dismissKeyboard]);
+  }, [location.pathname, dismissKeyboard]);
 
   useEffect(() => {
     if (searchOpen) {
@@ -255,7 +259,16 @@ export function NavbarSearch() {
     setRecent(addRecentSearch(cleaned));
     setQuery(cleaned);
     closeSearch();
-    navigate(`/search?q=${encodeURIComponent(cleaned)}`);
+    if (/^(19|20)\d{2}$/.test(cleaned)) {
+      navigate(`/search?year=${encodeURIComponent(cleaned)}`);
+    } else {
+      navigate(`/search?q=${encodeURIComponent(cleaned)}`);
+    }
+  };
+
+  const commitYearSearch = (year: string) => {
+    closeSearch();
+    navigate(`/search?year=${encodeURIComponent(year)}`);
   };
 
   const handleOpenMovie = (movie: MovieItem) => {
@@ -507,6 +520,24 @@ export function NavbarSearch() {
                         className="max-w-full truncate rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-medium text-neutral-200 transition-colors hover:border-white/25 hover:bg-white/10 hover:text-white cursor-pointer"
                       >
                         {kw}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+                    {t.search.byYearTitle}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {MOVIE_YEARS.slice(0, 8).map((y) => (
+                      <button
+                        key={y}
+                        type="button"
+                        onClick={() => commitYearSearch(y)}
+                        className="rounded-md border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs font-semibold text-neutral-200 transition-colors hover:border-white/25 hover:bg-white/10 hover:text-white cursor-pointer"
+                      >
+                        {y}
                       </button>
                     ))}
                   </div>

@@ -10,10 +10,9 @@ import {
   MOVIE_CATEGORIES,
   MOVIE_COUNTRIES,
   MOVIE_LIST_TYPES,
+  MOVIE_YEARS,
 } from '../services/kkphim';
 import type { MovieItem, PaginationInfo } from '../types/movie';
-
-const YEAR_OPTIONS = ['2026', '2025', '2024', '2023', '2022', '2021', '2020', '2019', '2018'];
 
 export function BrowsePage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -188,7 +187,7 @@ export function BrowsePage() {
             className="w-full sm:w-auto rounded-lg border border-white/15 bg-[#11131A] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-white/40 cursor-pointer"
           >
             <option value="">{t.browse.allYears}</option>
-            {YEAR_OPTIONS.map((y) => (
+            {MOVIE_YEARS.map((y) => (
               <option key={y} value={y}>
                 {t.browse.yearPrefix} {y}
               </option>
