@@ -16,6 +16,7 @@ import {
 import { BrandLoader } from '../components/BrandLoader';
 import { EpisodePicker } from '../components/EpisodePicker';
 import { HlsPlayer } from '../components/HlsPlayer';
+import { MovieCommunitySection } from '../components/MovieCommunitySection';
 import { MovieRow } from '../components/MovieRow';
 import { useLanguage } from '../context/LanguageContext';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
@@ -672,6 +673,9 @@ export function WatchPage() {
             <p className="text-sm leading-relaxed text-neutral-300">{movie.content}</p>
           </section>
         )}
+
+        {/* Community Ratings & Comments */}
+        <MovieCommunitySection slug={movie.slug} episodeName={currentEpisode?.name} />
       </div>
 
       {related.length > 0 && (

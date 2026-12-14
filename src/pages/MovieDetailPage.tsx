@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, Film, Play, Plus, Volume2, VolumeX } from 'lucide-react';
 import { BrandLoader } from '../components/BrandLoader';
 import { EpisodePicker } from '../components/EpisodePicker';
+import { MovieCommunitySection } from '../components/MovieCommunitySection';
 import { MovieRow } from '../components/MovieRow';
 import { PreviewVideo } from '../components/PreviewVideo';
 import { useLanguage } from '../context/LanguageContext';
@@ -391,6 +392,11 @@ export function MovieDetailPage() {
           />
         </div>
       </section>
+
+      {/* Community Ratings & Comments */}
+      <div className="mx-auto max-w-[1600px] px-4 pb-8 sm:px-8 lg:px-12">
+        <MovieCommunitySection slug={movie.slug} />
+      </div>
 
       {/* Related */}
       {related.length > 0 && (

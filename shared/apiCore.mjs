@@ -1,4 +1,13 @@
 import { localWatchTracker } from './localWatchTracker.mjs';
+import {
+  buildSessionCookie,
+  generateSessionToken,
+  hashPassword,
+  hashSessionToken,
+  parseCookie,
+  pickAvatarColor,
+  verifyPassword,
+} from './authCrypto.mjs';
 
 const PHIMAPI_BASE = 'https://phimapi.com';
 const PHIMAPI_CDN = 'https://phimimg.com';
@@ -852,13 +861,14 @@ function jsonResponse(status, payload) {
   });
 }
 
-function encodedJsonResponse(status, payload) {
+function encodedJsonResponse(status, payload, extraHeaders = {}) {
   return new Response(JSON.stringify(encodePayload(payload)), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
       'X-XP-Enc': '1',
+      ...extraHeaders,
     },
   });
 }
@@ -1011,7 +1021,20 @@ async function handleAssetProxy(request, parsedUrl, clientIp) {
   });
 }
 
-const MAX_STATS_BODY_BYTES = 2048;
+const MAX_POST_BODY_BYTES = 4096;
+const SESSION_TTL_SEC = 30 * 24 * 60 * 60;
+const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,24}$/;
+const POST_ALLOWED_ROUTES = new Set([
+  '/stats/ping',
+  '/stats/leave',
+  '/auth/register',
+  '/auth/login',
+  '/auth/logout',
+  '/ratings',
+  '/comments',
+  '/comments/like',
+  '/comments/delete',
+]);
 
 function getTracker(env) {
   if (env?.WATCH_TRACKER) {
@@ -1038,7 +1061,7 @@ function sanitizeThumbUrl(val) {
 
 async function readBoundedJsonBody(request) {
   const raw = await request.text();
-  if (textEncoder.encode(raw).length > MAX_STATS_BODY_BYTES) {
+  if (textEncoder.encode(raw).length > MAX_POST_BODY_BYTES) {
     throw new Error('Payload too large');
   }
   const parsed = JSON.parse(raw);
@@ -1048,15 +1071,35 @@ async function readBoundedJsonBody(request) {
   return parsed;
 }
 
+function isHttpsRequest(request) {
+  try {
+    if (new URL(request.url).protocol === 'https:') return true;
+  } catch {
+    // Ignore URL parse error
+  }
+  if ((request.headers.get('x-forwarded-proto') || '').toLowerCase() === 'https') {
+    return true;
+  }
+  const cfVisitor = request.headers.get('cf-visitor') || '';
+  return cfVisitor.includes('"https"');
+}
+
+async function resolveCurrentUser(request, tracker) {
+  const token = parseCookie(request.headers.get('cookie') || '', 'xp_sid');
+  if (!token) return null;
+  const tokenHash = await hashSessionToken(token);
+  return tracker.getSessionUser({ tokenHash });
+}
+
 /**
  * Pure Web-Standard handler for /api/v1/* (Cloudflare Workers + Node).
  */
 export async function handleWebApiRequest(request, clientIp = 'local', ctx = null, env = null) {
   const parsedUrl = new URL(request.url);
   const cleanPath = parsedUrl.pathname.replace(/^\/api\/v1/, '') || '/';
-  const isStatsPostRoute = cleanPath === '/stats/ping' || cleanPath === '/stats/leave';
+  const isPostAllowed = POST_ALLOWED_ROUTES.has(cleanPath);
 
-  if (request.method !== 'GET' && !(request.method === 'POST' && isStatsPostRoute)) {
+  if (request.method !== 'GET' && !(request.method === 'POST' && isPostAllowed)) {
     return jsonResponse(405, { error: 'Method Not Allowed' });
   }
 
@@ -1073,6 +1116,272 @@ export async function handleWebApiRequest(request, clientIp = 'local', ctx = nul
   }
 
   try {
+    if (cleanPath === '/auth/me' && request.method === 'GET') {
+      const tracker = getTracker(env);
+      const user = await resolveCurrentUser(request, tracker);
+      return encodedJsonResponse(200, { user });
+    }
+
+    if (cleanPath === '/auth/register' && request.method === 'POST') {
+      let body;
+      try {
+        body = await readBoundedJsonBody(request);
+      } catch (err) {
+        return jsonResponse(400, {
+          error: err instanceof Error ? err.message : 'Dữ liệu không hợp lệ',
+        });
+      }
+
+      const username = sanitizeStatsStr(body.username, 32);
+      const displayName = sanitizeStatsStr(body.displayName, 32) || username;
+      const password = typeof body.password === 'string' ? body.password : '';
+
+      if (!USERNAME_REGEX.test(username)) {
+        return jsonResponse(400, {
+          error: 'Tên đăng nhập dài 3–24 ký tự, chỉ gồm chữ, số và dấu gạch dưới (_)',
+        });
+      }
+      if (displayName.length < 2 || displayName.length > 32) {
+        return jsonResponse(400, { error: 'Tên hiển thị phải từ 2–32 ký tự' });
+      }
+      if (password.length < 6 || password.length > 72) {
+        return jsonResponse(400, { error: 'Mật khẩu phải từ 6–72 ký tự' });
+      }
+
+      const tracker = getTracker(env);
+      const passwordHash = await hashPassword(password);
+      const token = generateSessionToken();
+      const tokenHash = await hashSessionToken(token);
+      const expiresAt = Date.now() + SESSION_TTL_SEC * 1000;
+      const id = `u_${crypto.randomUUID()}`;
+      const avatarColor = pickAvatarColor(username);
+
+      const res = await tracker.registerUser({
+        id,
+        username,
+        displayName,
+        passwordHash,
+        avatarColor,
+        tokenHash,
+        expiresAt,
+      });
+
+      if (!res.ok) {
+        return jsonResponse(res.status || 409, { error: res.error || 'Đăng ký thất bại' });
+      }
+
+      const cookie = buildSessionCookie(token, isHttpsRequest(request), SESSION_TTL_SEC);
+      return encodedJsonResponse(201, { user: res.user }, { 'Set-Cookie': cookie });
+    }
+
+    if (cleanPath === '/auth/login' && request.method === 'POST') {
+      let body;
+      try {
+        body = await readBoundedJsonBody(request);
+      } catch (err) {
+        return jsonResponse(400, {
+          error: err instanceof Error ? err.message : 'Dữ liệu không hợp lệ',
+        });
+      }
+
+      const username = sanitizeStatsStr(body.username, 32);
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (!username || !password) {
+        return jsonResponse(400, { error: 'Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu' });
+      }
+
+      const tracker = getTracker(env);
+      const found = await tracker.getUserByUsername({ username });
+      if (!found || !(await verifyPassword(password, found.passwordHash))) {
+        return jsonResponse(401, { error: 'Sai tên đăng nhập hoặc mật khẩu' });
+      }
+
+      const token = generateSessionToken();
+      const tokenHash = await hashSessionToken(token);
+      const expiresAt = Date.now() + SESSION_TTL_SEC * 1000;
+      await tracker.createAuthSession({ userId: found.id, tokenHash, expiresAt });
+
+      const cookie = buildSessionCookie(token, isHttpsRequest(request), SESSION_TTL_SEC);
+      return encodedJsonResponse(
+        200,
+        {
+          user: {
+            id: found.id,
+            username: found.username,
+            displayName: found.displayName,
+            avatarColor: found.avatarColor,
+            createdAt: found.createdAt,
+          },
+        },
+        { 'Set-Cookie': cookie }
+      );
+    }
+
+    if (cleanPath === '/auth/logout' && request.method === 'POST') {
+      const tracker = getTracker(env);
+      const token = parseCookie(request.headers.get('cookie') || '', 'xp_sid');
+      if (token) {
+        const tokenHash = await hashSessionToken(token);
+        await tracker.deleteAuthSession({ tokenHash });
+      }
+      const clearCookie = buildSessionCookie('', isHttpsRequest(request), 0);
+      return encodedJsonResponse(200, { ok: true }, { 'Set-Cookie': clearCookie });
+    }
+
+    if (cleanPath === '/ratings' && request.method === 'GET') {
+      const slug = sanitizeStatsStr(parsedUrl.searchParams.get('slug') || '', 160);
+      if (!slug) {
+        return jsonResponse(400, { error: 'Missing slug' });
+      }
+      const tracker = getTracker(env);
+      const user = await resolveCurrentUser(request, tracker);
+      const data = await tracker.getRatingSummary({ slug, userId: user?.id || '' });
+      return encodedJsonResponse(200, data);
+    }
+
+    if (cleanPath === '/ratings' && request.method === 'POST') {
+      const tracker = getTracker(env);
+      const user = await resolveCurrentUser(request, tracker);
+      if (!user) {
+        return jsonResponse(401, { error: 'Vui lòng đăng nhập để đánh giá phim' });
+      }
+
+      let body;
+      try {
+        body = await readBoundedJsonBody(request);
+      } catch (err) {
+        return jsonResponse(400, {
+          error: err instanceof Error ? err.message : 'Dữ liệu không hợp lệ',
+        });
+      }
+
+      const slug = sanitizeStatsStr(body.slug, 160);
+      const score = Number(body.score);
+      if (!slug || !Number.isInteger(score) || score < 0 || score > 5) {
+        return jsonResponse(400, { error: 'Điểm đánh giá không hợp lệ (1–5 sao)' });
+      }
+
+      const data = await tracker.setMovieRating({ slug, userId: user.id, score });
+      return encodedJsonResponse(200, data);
+    }
+
+    if (cleanPath === '/comments' && request.method === 'GET') {
+      const slug = sanitizeStatsStr(parsedUrl.searchParams.get('slug') || '', 160);
+      if (!slug) {
+        return jsonResponse(400, { error: 'Missing slug' });
+      }
+      const sortRaw = sanitizeStatsStr(parsedUrl.searchParams.get('sort') || 'newest', 16);
+      const sort = sortRaw === 'top' ? 'top' : 'newest';
+      const limit = Number.parseInt(parsedUrl.searchParams.get('limit') || '20', 10) || 20;
+      const offset = Number.parseInt(parsedUrl.searchParams.get('offset') || '0', 10) || 0;
+
+      const tracker = getTracker(env);
+      const user = await resolveCurrentUser(request, tracker);
+      const data = await tracker.getComments({
+        slug,
+        userId: user?.id || '',
+        sort,
+        limit,
+        offset,
+      });
+      return encodedJsonResponse(200, data);
+    }
+
+    if (cleanPath === '/comments' && request.method === 'POST') {
+      const tracker = getTracker(env);
+      const user = await resolveCurrentUser(request, tracker);
+      if (!user) {
+        return jsonResponse(401, { error: 'Vui lòng đăng nhập để bình luận' });
+      }
+
+      let body;
+      try {
+        body = await readBoundedJsonBody(request);
+      } catch (err) {
+        return jsonResponse(400, {
+          error: err instanceof Error ? err.message : 'Dữ liệu không hợp lệ',
+        });
+      }
+
+      const slug = sanitizeStatsStr(body.slug, 160);
+      const episodeName = sanitizeStatsStr(body.episodeName, 80);
+      const content = sanitizeStatsStr(body.content, 500);
+      if (!slug) {
+        return jsonResponse(400, { error: 'Missing slug' });
+      }
+      if (content.length < 2) {
+        return jsonResponse(400, { error: 'Bình luận phải có ít nhất 2 ký tự' });
+      }
+
+      const res = await tracker.addComment({
+        id: `c_${crypto.randomUUID()}`,
+        slug,
+        user,
+        episodeName,
+        content,
+      });
+      if (!res.ok) {
+        return jsonResponse(res.status || 429, { error: res.error || 'Không thể gửi bình luận' });
+      }
+      return encodedJsonResponse(201, { comment: res.comment });
+    }
+
+    if (cleanPath === '/comments/like' && request.method === 'POST') {
+      const tracker = getTracker(env);
+      const user = await resolveCurrentUser(request, tracker);
+      if (!user) {
+        return jsonResponse(401, { error: 'Vui lòng đăng nhập để thích bình luận' });
+      }
+
+      let body;
+      try {
+        body = await readBoundedJsonBody(request);
+      } catch (err) {
+        return jsonResponse(400, {
+          error: err instanceof Error ? err.message : 'Dữ liệu không hợp lệ',
+        });
+      }
+
+      const commentId = sanitizeStatsStr(body.commentId, 160);
+      if (!commentId) {
+        return jsonResponse(400, { error: 'Missing commentId' });
+      }
+
+      const res = await tracker.toggleCommentLike({ commentId, userId: user.id });
+      if (!res.ok) {
+        return jsonResponse(res.status || 404, { error: res.error || 'Không tìm thấy bình luận' });
+      }
+      return encodedJsonResponse(200, { liked: res.liked, likesCount: res.likesCount });
+    }
+
+    if (cleanPath === '/comments/delete' && request.method === 'POST') {
+      const tracker = getTracker(env);
+      const user = await resolveCurrentUser(request, tracker);
+      if (!user) {
+        return jsonResponse(401, { error: 'Vui lòng đăng nhập' });
+      }
+
+      let body;
+      try {
+        body = await readBoundedJsonBody(request);
+      } catch (err) {
+        return jsonResponse(400, {
+          error: err instanceof Error ? err.message : 'Dữ liệu không hợp lệ',
+        });
+      }
+
+      const commentId = sanitizeStatsStr(body.commentId, 160);
+      if (!commentId) {
+        return jsonResponse(400, { error: 'Missing commentId' });
+      }
+
+      const res = await tracker.deleteComment({ commentId, userId: user.id });
+      if (!res.ok) {
+        return jsonResponse(res.status || 403, { error: res.error || 'Không thể xóa bình luận' });
+      }
+      return encodedJsonResponse(200, { ok: true });
+    }
+
     if (cleanPath === '/stats' && request.method === 'GET') {
       const slug = sanitizeStatsStr(parsedUrl.searchParams.get('slug') || '', 160);
       const tracker = getTracker(env);

@@ -2,6 +2,7 @@ const SESSION_TTL_MS = 65 * 1000;
 const DAILY_RETENTION_DAYS = 45;
 const MAX_MOVIE_ROWS = 2000;
 const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+const COMMENT_COOLDOWN_MS = 5 * 1000;
 
 function getVnDateKey(nowMs = Date.now(), offsetDays = 0) {
   const d = new Date(nowMs + VN_OFFSET_MS - offsetDays * 86400 * 1000);
@@ -16,6 +17,15 @@ const activeSessions = new Map();
 const movieViews = new Map();
 const dailyViews = new Map();
 let totalViews = 0;
+
+// Local dev community maps
+const usersById = new Map();
+const usersByLower = new Map();
+const authSessions = new Map();
+const movieRatings = new Map(); // slug -> Map(userId -> { score, updatedAt })
+const movieComments = new Map(); // commentId -> commentObj
+const commentLikes = new Map(); // commentId -> Set(userId)
+const commentCooldowns = new Map(); // userId -> timestamp
 
 function pruneStaleSessions(now) {
   const cutoff = now - SESSION_TTL_MS;
@@ -40,17 +50,16 @@ export const localWatchTracker = {
   async ping({ sessionId, viewerId, slug, title, episode, thumbUrl, isNewView }) {
     const now = Date.now();
     pruneStaleSessions(now);
-
-    const existingViewer = viewers.get(viewerId);
-    if (!existingViewer) {
-      viewers.set(viewerId, { firstSeen: now, lastSeen: now });
-    } else {
-      existingViewer.lastSeen = now;
-    }
-
     const todayKey = getVnDateKey(now);
 
     if (isNewView) {
+      const existingViewer = viewers.get(viewerId);
+      if (!existingViewer) {
+        viewers.set(viewerId, { firstSeen: now, lastSeen: now });
+      } else {
+        existingViewer.lastSeen = now;
+      }
+
       totalViews += 1;
       dailyViews.set(todayKey, (dailyViews.get(todayKey) || 0) + 1);
 
@@ -78,13 +87,6 @@ export const localWatchTracker = {
         for (let i = 0; i < excess; i += 1) {
           movieViews.delete(sorted[i].slug);
         }
-      }
-    } else {
-      const prevMovie = movieViews.get(slug);
-      if (prevMovie) {
-        if (title) prevMovie.title = title;
-        if (thumbUrl) prevMovie.thumbUrl = thumbUrl;
-        prevMovie.lastWatched = now;
       }
     }
 
@@ -190,5 +192,221 @@ export const localWatchTracker = {
     }
 
     return base;
+  },
+
+  async registerUser({ id, username, displayName, passwordHash, avatarColor, tokenHash, expiresAt }) {
+    const now = Date.now();
+    const usernameLower = username.toLowerCase();
+    if (usersByLower.has(usernameLower)) {
+      return { ok: false, status: 409, error: 'Tên đăng nhập đã tồn tại' };
+    }
+
+    const userRecord = {
+      id,
+      username,
+      displayName,
+      passwordHash,
+      avatarColor,
+      createdAt: now,
+    };
+    usersById.set(id, userRecord);
+    usersByLower.set(usernameLower, userRecord);
+    authSessions.set(tokenHash, { userId: id, expiresAt, createdAt: now });
+
+    return {
+      ok: true,
+      user: {
+        id,
+        username,
+        displayName,
+        avatarColor,
+        createdAt: now,
+      },
+    };
+  },
+
+  async getUserByUsername({ username }) {
+    const found = usersByLower.get(String(username || '').toLowerCase());
+    if (!found) return null;
+    return { ...found };
+  },
+
+  async createAuthSession({ userId, tokenHash, expiresAt }) {
+    const now = Date.now();
+    for (const [k, s] of authSessions) {
+      if (s.expiresAt < now) authSessions.delete(k);
+    }
+    authSessions.set(tokenHash, { userId, expiresAt, createdAt: now });
+    return { ok: true };
+  },
+
+  async getSessionUser({ tokenHash }) {
+    if (!tokenHash) return null;
+    const now = Date.now();
+    const sess = authSessions.get(tokenHash);
+    if (!sess || sess.expiresAt <= now) {
+      if (sess) authSessions.delete(tokenHash);
+      return null;
+    }
+    const user = usersById.get(sess.userId);
+    if (!user) return null;
+    return {
+      id: user.id,
+      username: user.username,
+      displayName: user.displayName,
+      avatarColor: user.avatarColor,
+      createdAt: user.createdAt,
+    };
+  },
+
+  async deleteAuthSession({ tokenHash }) {
+    if (tokenHash) {
+      authSessions.delete(tokenHash);
+    }
+    return { ok: true };
+  },
+
+  async getRatingSummary({ slug, userId = '' }) {
+    const map = movieRatings.get(slug);
+    const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+    let ratingCount = 0;
+    let totalScore = 0;
+    let userScore = null;
+
+    if (map) {
+      for (const [uid, entry] of map) {
+        if (entry.score >= 1 && entry.score <= 5) {
+          distribution[entry.score] += 1;
+          ratingCount += 1;
+          totalScore += entry.score;
+          if (userId && uid === userId) {
+            userScore = entry.score;
+          }
+        }
+      }
+    }
+
+    return {
+      avgScore: ratingCount > 0 ? Math.round((totalScore / ratingCount) * 10) / 10 : 0,
+      ratingCount,
+      distribution,
+      userScore,
+    };
+  },
+
+  async setMovieRating({ slug, userId, score }) {
+    let map = movieRatings.get(slug);
+    if (!map) {
+      map = new Map();
+      movieRatings.set(slug, map);
+    }
+    if (score === 0) {
+      map.delete(userId);
+    } else {
+      map.set(userId, { score, updatedAt: Date.now() });
+    }
+    return this.getRatingSummary({ slug, userId });
+  },
+
+  async getComments({ slug, userId = '', sort = 'newest', limit = 20, offset = 0 }) {
+    const safeLimit = Math.min(50, Math.max(1, Number(limit) || 20));
+    const safeOffset = Math.max(0, Number(offset) || 0);
+
+    const matching = Array.from(movieComments.values()).filter((c) => c.slug === slug);
+    matching.sort((a, b) =>
+      sort === 'top'
+        ? b.likesCount - a.likesCount || b.createdAt - a.createdAt
+        : b.createdAt - a.createdAt
+    );
+
+    const total = matching.length;
+    const slice = matching.slice(safeOffset, safeOffset + safeLimit).map((c) => {
+      const likedSet = commentLikes.get(c.id);
+      return {
+        ...c,
+        likedByMe: Boolean(userId && likedSet && likedSet.has(userId)),
+        isOwner: Boolean(userId && c.userId === userId),
+      };
+    });
+
+    return {
+      items: slice,
+      total,
+      hasMore: safeOffset + slice.length < total,
+    };
+  },
+
+  async addComment({ id, slug, user, episodeName, content }) {
+    const now = Date.now();
+    const lastTs = commentCooldowns.get(user.id) || 0;
+    if (now - lastTs < COMMENT_COOLDOWN_MS) {
+      return {
+        ok: false,
+        status: 429,
+        error: 'Bạn bình luận quá nhanh, vui lòng đợi vài giây rồi thử lại.',
+      };
+    }
+    commentCooldowns.set(user.id, now);
+
+    const item = {
+      id,
+      slug,
+      userId: user.id,
+      username: user.username,
+      displayName: user.displayName,
+      avatarColor: user.avatarColor,
+      episodeName: episodeName || '',
+      content,
+      likesCount: 0,
+      createdAt: now,
+    };
+    movieComments.set(id, item);
+
+    return {
+      ok: true,
+      comment: {
+        ...item,
+        likedByMe: false,
+        isOwner: true,
+      },
+    };
+  },
+
+  async toggleCommentLike({ commentId, userId }) {
+    const comment = movieComments.get(commentId);
+    if (!comment) {
+      return { ok: false, status: 404, error: 'Không tìm thấy bình luận' };
+    }
+    let set = commentLikes.get(commentId);
+    if (!set) {
+      set = new Set();
+      commentLikes.set(commentId, set);
+    }
+
+    let liked = false;
+    if (set.has(userId)) {
+      set.delete(userId);
+      comment.likesCount = Math.max(0, comment.likesCount - 1);
+      liked = false;
+    } else {
+      set.add(userId);
+      comment.likesCount += 1;
+      liked = true;
+    }
+
+    return { ok: true, liked, likesCount: comment.likesCount };
+  },
+
+  async deleteComment({ commentId, userId }) {
+    const comment = movieComments.get(commentId);
+    if (!comment) {
+      return { ok: false, status: 404, error: 'Không tìm thấy bình luận' };
+    }
+    if (comment.userId !== userId) {
+      return { ok: false, status: 403, error: 'Bạn không có quyền xóa bình luận này' };
+    }
+    movieComments.delete(commentId);
+    commentLikes.delete(commentId);
+    return { ok: true };
   },
 };

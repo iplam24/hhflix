@@ -64,9 +64,20 @@ export async function handleApiRequest(req, res) {
 
   const webRes = await handleWebApiRequest(webReq, ip);
   res.statusCode = webRes.status;
+  const setCookies =
+    typeof webRes.headers.getSetCookie === 'function' ? webRes.headers.getSetCookie() : [];
   webRes.headers.forEach((value, key) => {
+    if (key.toLowerCase() === 'set-cookie') return;
     res.setHeader(key, value);
   });
+  if (setCookies.length > 0) {
+    res.setHeader('Set-Cookie', setCookies);
+  } else {
+    const fallbackCookie = webRes.headers.get('set-cookie');
+    if (fallbackCookie) {
+      res.setHeader('Set-Cookie', fallbackCookie);
+    }
+  }
   const body = Buffer.from(await webRes.arrayBuffer());
   res.end(body);
 }

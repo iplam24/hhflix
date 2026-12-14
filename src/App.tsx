@@ -1,5 +1,6 @@
 import { Component, lazy, Suspense, useEffect, type ComponentType, type ReactNode } from 'react';
 import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
+import { AuthModal } from './components/AuthModal';
 import { BrandLoader } from './components/BrandLoader';
 import { DevToolsGuard } from './components/DevToolsGuard';
 import { Footer } from './components/Footer';
@@ -7,6 +8,7 @@ import { MobileBottomNav } from './components/MobileBottomNav';
 import { MovieDetailModal } from './components/MovieDetailModal';
 import { Navbar } from './components/Navbar';
 import { QuickPreviewCard } from './components/QuickPreviewCard';
+import { AuthProvider } from './context/AuthContext';
 import { HoverPreviewProvider } from './context/HoverPreviewContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { LibraryProvider } from './context/LibraryContext';
@@ -181,23 +183,26 @@ export default function App() {
   return (
     <SecurityProvider>
       <LanguageProvider>
-        <LibraryProvider>
-          <BrowserRouter>
-            <ModalProvider>
-              <HoverPreviewProvider>
-                <div className="flex min-h-screen flex-col bg-[#090A0F] text-white select-none">
-                  <Navbar />
-                  <AnimatedRoutes />
-                  <Footer />
-                  <MobileBottomNav />
-                  <MovieDetailModal />
-                  <QuickPreviewCard />
-                  <DevToolsGuard />
-                </div>
-              </HoverPreviewProvider>
-            </ModalProvider>
-          </BrowserRouter>
-        </LibraryProvider>
+        <AuthProvider>
+          <LibraryProvider>
+            <BrowserRouter>
+              <ModalProvider>
+                <HoverPreviewProvider>
+                  <div className="flex min-h-screen flex-col bg-[#090A0F] text-white select-none">
+                    <Navbar />
+                    <AnimatedRoutes />
+                    <Footer />
+                    <MobileBottomNav />
+                    <MovieDetailModal />
+                    <QuickPreviewCard />
+                    <AuthModal />
+                    <DevToolsGuard />
+                  </div>
+                </HoverPreviewProvider>
+              </ModalProvider>
+            </BrowserRouter>
+          </LibraryProvider>
+        </AuthProvider>
       </LanguageProvider>
     </SecurityProvider>
   );
