@@ -156,6 +156,12 @@ export const MOVIE_CATEGORIES: FilterOption[] = [
   { slug: 'than-thoai', label: 'Thần Thoại', shortLabel: 'Thần Thoại' },
   { slug: 'chien-tranh', label: 'Chiến Tranh', shortLabel: 'Chiến Tranh' },
   { slug: 'gia-dinh', label: 'Gia Đình', shortLabel: 'Gia Đình' },
+  { slug: 'hoc-duong', label: 'Học Đường', shortLabel: 'Học Đường' },
+  { slug: 'lich-su', label: 'Lịch Sử', shortLabel: 'Lịch Sử' },
+  { slug: 'kinh-dien', label: 'Kinh Điển', shortLabel: 'Kinh Điển' },
+  { slug: 'tai-lieu', label: 'Tài Liệu', shortLabel: 'Tài Liệu' },
+  { slug: 'am-nhac', label: 'Âm Nhạc', shortLabel: 'Âm Nhạc' },
+  { slug: 'phim-18', label: 'Phim 18+', shortLabel: '18+' },
 ];
 
 export const MOVIE_COUNTRIES: FilterOption[] = [

@@ -262,6 +262,15 @@ const VI = {
     vietsub: 'Vietsub',
     thuyetMinh: 'Thuyết Minh',
     longTieng: 'Lồng Tiếng',
+    adultChip: '18+',
+    adultGateTitle: 'Xác nhận nội dung 18+',
+    adultGateDesc:
+      'Danh mục này chứa các bộ phim gắn nhãn 18+ từ nguồn API bên thứ ba. Vui lòng xác nhận bạn đã đủ 18 tuổi để tiếp tục xem danh sách.',
+    adultGateConfirm: 'Tôi đã đủ 18 tuổi',
+    adultGateCancel: 'Quay lại Kho phim',
+    adultCountryLabel: 'Lọc nhanh 18+ theo quốc gia:',
+    adultCatalogNote:
+      'Lưu ý: Một số phim có yếu tố 18+ (như Sex Trip / Chuyến đi Quan Hệ) được nguồn gốc gắn thẻ Tình Cảm hoặc Tâm Lý thay vì Phim 18+ — bạn có thể tìm thêm bằng ô Tìm kiếm.',
   },
   latest: {
     title: 'Phim Mới Cập Nhật',
@@ -773,6 +782,15 @@ const EN: Translations = {
     vietsub: 'Vietsub',
     thuyetMinh: 'Voice-over',
     longTieng: 'Dubbed',
+    adultChip: '18+',
+    adultGateTitle: '18+ Content Confirmation',
+    adultGateDesc:
+      'This category contains mature 18+ rated films from third-party catalog APIs. Please confirm you are at least 18 years old to continue.',
+    adultGateConfirm: 'I am 18 or older',
+    adultGateCancel: 'Back to Catalog',
+    adultCountryLabel: 'Filter 18+ by country:',
+    adultCatalogNote:
+      'Note: Some mature-rated titles (e.g. Sex Trip) are tagged under Romance or Drama by the upstream source rather than 18+ — you can also find them via Search.',
   },
   latest: {
     title: 'Latest Releases',
