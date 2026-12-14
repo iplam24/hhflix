@@ -1,5 +1,27 @@
 import { handleWebApiRequest } from '../shared/apiCore.mjs';
 
+const MAX_BODY_BYTES = 4096;
+
+async function readNodeRequestBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let totalBytes = 0;
+    req.on('data', (chunk) => {
+      totalBytes += chunk.length;
+      if (totalBytes > MAX_BODY_BYTES) {
+        req.destroy();
+        reject(new Error('Payload too large'));
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      resolve(chunks.length > 0 ? Buffer.concat(chunks) : undefined);
+    });
+    req.on('error', reject);
+  });
+}
+
 /**
  * Node HTTP adapter around the Web-Standard shared API core.
  */
@@ -16,9 +38,23 @@ export async function handleApiRequest(req, res) {
     }
   }
 
+  const method = req.method || 'GET';
+  let reqBody;
+  if (method === 'POST') {
+    try {
+      reqBody = await readNodeRequestBody(req);
+    } catch {
+      res.statusCode = 413;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ error: 'Payload Too Large' }));
+      return;
+    }
+  }
+
   const webReq = new Request(fullUrl, {
-    method: req.method || 'GET',
+    method,
     headers,
+    ...(reqBody !== undefined ? { body: reqBody } : {}),
   });
 
   const ip =

@@ -1,17 +1,22 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  Activity,
   AlertTriangle,
   BarChart3,
   Clock,
+  Eye,
   Film,
   Flame,
   Globe,
   Play,
+  RefreshCw,
   RotateCcw,
   Tag,
   Trash2,
+  TrendingUp,
   Tv,
+  Users,
   X,
 } from 'lucide-react';
 import { MovieCard } from '../components/MovieCard';
@@ -19,6 +24,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useMyList } from '../hooks/useMyList';
 import { useWatchHistory } from '../hooks/useWatchHistory';
+import { fetchLiveStats, type LiveWatchStats } from '../services/liveStats';
 import { formatTime, resolveImageUrl } from '../utils/format';
 import {
   formatWatchDuration,
@@ -38,6 +44,8 @@ export function MyListPage() {
   const [tab, setTab] = useState<LibraryTab>(() => parseTab(searchParams.get('tab')));
   const [confirmReset, setConfirmReset] = useState(false);
   const [yearFilter, setYearFilter] = useState('');
+  const [liveStats, setLiveStats] = useState<LiveWatchStats | null>(null);
+  const [liveLoading, setLiveLoading] = useState(false);
 
   const { myList, removeFromMyList } = useMyList();
   const {
@@ -63,6 +71,45 @@ export function MyListPage() {
     const timer = window.setTimeout(() => setConfirmReset(false), 4000);
     return () => window.clearTimeout(timer);
   }, [confirmReset]);
+
+  const loadLiveStats = useCallback(async (signal?: AbortSignal) => {
+    setLiveLoading(true);
+    try {
+      const data = await fetchLiveStats(undefined, signal);
+      setLiveStats(data);
+    } catch {
+      // Ignore abort / transient fetch errors
+    } finally {
+      if (!signal?.aborted) {
+        setLiveLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (tab !== 'stats') return;
+    const controller = new AbortController();
+    void loadLiveStats(controller.signal);
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadLiveStats();
+      }
+    }, 15000);
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void loadLiveStats();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      controller.abort();
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [tab, loadLiveStats]);
 
   const handleSelectTab = (next: LibraryTab) => {
     setTab(next);
@@ -369,6 +416,178 @@ export function MyListPage() {
         )
       ) : (
         <div className="space-y-6">
+          {/* Live Community Viewer Stats */}
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
+                  <h2 className="text-base sm:text-lg font-extrabold text-white">
+                    {t.myList.liveStatsTitle}
+                  </h2>
+                  <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                    {t.myList.liveBadge}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-neutral-400">{t.myList.liveStatsSubtitle}</p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void loadLiveStats()}
+                disabled={liveLoading}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#11131A] px-3 py-1.5 text-xs font-semibold text-neutral-200 transition hover:border-white/30 hover:bg-white/10 disabled:opacity-50 cursor-pointer"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${liveLoading ? 'animate-spin' : ''}`} />
+                <span>{t.myList.liveRefresh}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div className="rounded-xl border border-emerald-500/25 bg-[#11131A] p-4">
+                <div className="flex items-center justify-between text-xs text-neutral-400">
+                  <span className="truncate">{t.myList.liveWatchingNow}</span>
+                  <Eye className="h-4 w-4 shrink-0 text-emerald-400" />
+                </div>
+                <p className="mt-2 text-xl sm:text-2xl font-extrabold text-emerald-300">
+                  {liveStats ? liveStats.watchingNow.toLocaleString() : '—'}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-white/10 bg-[#11131A] p-4">
+                <div className="flex items-center justify-between text-xs text-neutral-400">
+                  <span className="truncate">{t.myList.liveTotalViewers}</span>
+                  <Users className="h-4 w-4 shrink-0 text-sky-400" />
+                </div>
+                <p className="mt-2 text-xl sm:text-2xl font-extrabold text-white">
+                  {liveStats ? liveStats.totalViewers.toLocaleString() : '—'}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-white/10 bg-[#11131A] p-4">
+                <div className="flex items-center justify-between text-xs text-neutral-400">
+                  <span className="truncate">{t.myList.liveTotalViews}</span>
+                  <TrendingUp className="h-4 w-4 shrink-0 text-violet-400" />
+                </div>
+                <p className="mt-2 text-xl sm:text-2xl font-extrabold text-white">
+                  {liveStats ? liveStats.totalViews.toLocaleString() : '—'}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-white/10 bg-[#11131A] p-4">
+                <div className="flex items-center justify-between text-xs text-neutral-400">
+                  <span className="truncate">{t.myList.liveTodayViews}</span>
+                  <Activity className="h-4 w-4 shrink-0 text-amber-400" />
+                </div>
+                <p className="mt-2 text-xl sm:text-2xl font-extrabold text-white">
+                  {liveStats ? liveStats.todayViews.toLocaleString() : '—'}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="rounded-xl border border-white/10 bg-[#11131A] p-4 sm:p-5">
+                <div className="mb-3 flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <h3 className="text-sm sm:text-base font-bold text-white">
+                    {t.myList.liveWatchingMovies}
+                  </h3>
+                </div>
+
+                {!liveStats || liveStats.watchingMovies.length === 0 ? (
+                  <p className="py-4 text-xs text-neutral-400">{t.myList.liveNoWatchingNow}</p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {liveStats.watchingMovies.map((item) => {
+                      const imgSrc = resolveImageUrl(item.thumbUrl);
+                      return (
+                        <Link
+                          key={item.slug}
+                          to={`/watch/${item.slug}`}
+                          className="group flex items-center justify-between gap-3 rounded-lg border border-white/[0.06] bg-white/[0.03] p-2 transition hover:border-white/25 hover:bg-white/[0.07]"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="h-11 w-16 shrink-0 overflow-hidden rounded bg-black/50">
+                              {imgSrc && (
+                                <img
+                                  src={imgSrc}
+                                  alt={item.title}
+                                  className="h-full w-full object-cover"
+                                />
+                              )}
+                            </div>
+                            <p className="truncate text-xs sm:text-sm font-semibold text-neutral-100 group-hover:text-white">
+                              {item.title}
+                            </p>
+                          </div>
+                          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                            <span>
+                              {item.viewers.toLocaleString()} {t.myList.liveViewerSuffix}
+                            </span>
+                          </span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-xl border border-white/10 bg-[#11131A] p-4 sm:p-5">
+                <div className="mb-3 flex items-center gap-2">
+                  <TrendingUp className="h-4 w-4 text-sky-400" />
+                  <h3 className="text-sm sm:text-base font-bold text-white">
+                    {t.myList.liveTopWatchedMovies}
+                  </h3>
+                </div>
+
+                {!liveStats || liveStats.topWatchedMovies.length === 0 ? (
+                  <p className="py-4 text-xs text-neutral-400">{t.myList.liveNoViewsYet}</p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {liveStats.topWatchedMovies.map((item, idx) => {
+                      const imgSrc = resolveImageUrl(item.thumbUrl);
+                      return (
+                        <Link
+                          key={item.slug}
+                          to={`/watch/${item.slug}`}
+                          className="group flex items-center justify-between gap-3 rounded-lg border border-white/[0.06] bg-white/[0.03] p-2 transition hover:border-white/25 hover:bg-white/[0.07]"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span className="w-5 shrink-0 text-center text-xs font-extrabold text-amber-300">
+                              #{idx + 1}
+                            </span>
+                            <div className="h-11 w-16 shrink-0 overflow-hidden rounded bg-black/50">
+                              {imgSrc && (
+                                <img
+                                  src={imgSrc}
+                                  alt={item.title}
+                                  className="h-full w-full object-cover"
+                                />
+                              )}
+                            </div>
+                            <p className="truncate text-xs sm:text-sm font-semibold text-neutral-100 group-hover:text-white">
+                              {item.title}
+                            </p>
+                          </div>
+                          <span className="shrink-0 rounded-full border border-sky-400/25 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-sky-200">
+                            {item.views.toLocaleString()} {t.myList.liveViewSuffix}
+                          </span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+
+          <div className="border-t border-white/10 pt-6">
+            <h2 className="mb-3 text-base sm:text-lg font-extrabold text-white">
+              {t.myList.livePersonalTitle}
+            </h2>
+          </div>
+
           {/* Browser-local persistence warning banner */}
           <div className="flex flex-col gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3 min-w-0">

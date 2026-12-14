@@ -1,3 +1,5 @@
+import { localWatchTracker } from './localWatchTracker.mjs';
+
 const PHIMAPI_BASE = 'https://phimapi.com';
 const PHIMAPI_CDN = 'https://phimimg.com';
 const VSMOV_BASE = 'https://vsmov.com';
@@ -1009,16 +1011,54 @@ async function handleAssetProxy(request, parsedUrl, clientIp) {
   });
 }
 
+const MAX_STATS_BODY_BYTES = 2048;
+
+function getTracker(env) {
+  if (env?.WATCH_TRACKER) {
+    return typeof env.WATCH_TRACKER.getByName === 'function'
+      ? env.WATCH_TRACKER.getByName('global-stats')
+      : env.WATCH_TRACKER.get(env.WATCH_TRACKER.idFromName('global-stats'));
+  }
+  return localWatchTracker;
+}
+
+function sanitizeStatsStr(val, maxLen) {
+  if (typeof val !== 'string') return '';
+  return val.trim().slice(0, maxLen);
+}
+
+function sanitizeThumbUrl(val) {
+  const s = sanitizeStatsStr(val, 512);
+  if (!s) return '';
+  if (s.startsWith('/api/v1/asset?') || s.startsWith('https://')) {
+    return s;
+  }
+  return '';
+}
+
+async function readBoundedJsonBody(request) {
+  const raw = await request.text();
+  if (textEncoder.encode(raw).length > MAX_STATS_BODY_BYTES) {
+    throw new Error('Payload too large');
+  }
+  const parsed = JSON.parse(raw);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Invalid JSON object');
+  }
+  return parsed;
+}
+
 /**
  * Pure Web-Standard handler for /api/v1/* (Cloudflare Workers + Node).
  */
-export async function handleWebApiRequest(request, clientIp = 'local', ctx = null) {
-  if (request.method !== 'GET') {
-    return jsonResponse(405, { error: 'Method Not Allowed' });
-  }
-
+export async function handleWebApiRequest(request, clientIp = 'local', ctx = null, env = null) {
   const parsedUrl = new URL(request.url);
   const cleanPath = parsedUrl.pathname.replace(/^\/api\/v1/, '') || '/';
+  const isStatsPostRoute = cleanPath === '/stats/ping' || cleanPath === '/stats/leave';
+
+  if (request.method !== 'GET' && !(request.method === 'POST' && isStatsPostRoute)) {
+    return jsonResponse(405, { error: 'Method Not Allowed' });
+  }
 
   if (cleanPath === '/asset') {
     return handleAssetProxy(request, parsedUrl, clientIp);
@@ -1033,6 +1073,64 @@ export async function handleWebApiRequest(request, clientIp = 'local', ctx = nul
   }
 
   try {
+    if (cleanPath === '/stats' && request.method === 'GET') {
+      const slug = sanitizeStatsStr(parsedUrl.searchParams.get('slug') || '', 160);
+      const tracker = getTracker(env);
+      const data = await tracker.getStats({ slug });
+      return encodedJsonResponse(200, data);
+    }
+
+    if (cleanPath === '/stats/ping' && request.method === 'POST') {
+      let body;
+      try {
+        body = await readBoundedJsonBody(request);
+      } catch (err) {
+        return jsonResponse(400, {
+          error: err instanceof Error ? err.message : 'Invalid request body',
+        });
+      }
+      const sessionId = sanitizeStatsStr(body.sessionId, 160);
+      const viewerId = sanitizeStatsStr(body.viewerId, 160);
+      const slug = sanitizeStatsStr(body.slug, 160);
+      if (!sessionId || !viewerId || !slug) {
+        return jsonResponse(400, { error: 'Missing required fields' });
+      }
+      const title = sanitizeStatsStr(body.title, 200) || slug;
+      const episode = sanitizeStatsStr(body.episode, 80);
+      const thumbUrl = sanitizeThumbUrl(body.thumbUrl);
+      const isNewView = Boolean(body.isNewView);
+
+      const tracker = getTracker(env);
+      const data = await tracker.ping({
+        sessionId,
+        viewerId,
+        slug,
+        title,
+        episode,
+        thumbUrl,
+        isNewView,
+      });
+      return encodedJsonResponse(200, data);
+    }
+
+    if (cleanPath === '/stats/leave' && request.method === 'POST') {
+      let body;
+      try {
+        body = await readBoundedJsonBody(request);
+      } catch (err) {
+        return jsonResponse(400, {
+          error: err instanceof Error ? err.message : 'Invalid request body',
+        });
+      }
+      const sessionId = sanitizeStatsStr(body.sessionId, 160);
+      if (!sessionId) {
+        return jsonResponse(400, { error: 'Missing sessionId' });
+      }
+      const tracker = getTracker(env);
+      const data = await tracker.leave({ sessionId });
+      return encodedJsonResponse(200, data);
+    }
+
     if (cleanPath === '/catalog') {
       const merged = parsedUrl.searchParams.get('merged');
       if (merged) {

@@ -21,11 +21,19 @@ import { useLanguage } from '../context/LanguageContext';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { useMyList } from '../hooks/useMyList';
 import { useWatchHistory } from '../hooks/useWatchHistory';
+import {
+  createSessionId,
+  getOrCreateViewerId,
+  sendWatchLeave,
+  sendWatchPing,
+} from '../services/liveStats';
 import { fetchDonghuaList, fetchMovieDetail } from '../services/kkphim';
 import { extractEpisodeNumber } from '../utils/episode';
 import { pickPreferredServerIndex, saveServerPref } from '../utils/serverPreference';
 import type { EpisodeServer, MovieDetail, MovieItem } from '../types/movie';
 import { formatTime, getBackdropUrl } from '../utils/format';
+
+const recentViewMap = new Map<string, number>();
 
 export function WatchPage() {
   const { slug, epSlug } = useParams<{ slug: string; epSlug?: string }>();
@@ -43,6 +51,10 @@ export function WatchPage() {
   const [error, setError] = useState<string | null>(null);
   const [lightsOut, setLightsOut] = useState(false);
   const [shareToast, setShareToast] = useState<string | null>(null);
+  const [liveCounts, setLiveCounts] = useState<{
+    movieWatching: number;
+    movieViews: number;
+  } | null>(null);
   const latestTimeRef = useRef(0);
 
   const { isInMyList, toggleMyList } = useMyList();
@@ -65,6 +77,7 @@ export function WatchPage() {
     let cancelled = false;
     setLoading(true);
     setError(null);
+    setLiveCounts(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
     fetchMovieDetail(slug)
@@ -273,6 +286,74 @@ export function WatchPage() {
     }
   }, [movie, currentEpisode, activeServer, activeServerIndex, savedProgress?.episodeSlug, saveProgress]);
 
+  useEffect(() => {
+    const movieSlug = movie?.slug;
+    const episodeSlug = currentEpisode?.slug;
+    if (!movieSlug || !episodeSlug) return;
+
+    let disposed = false;
+    const sessionId = createSessionId();
+    const viewerId = getOrCreateViewerId();
+    const movieTitle = movie.name;
+    const episodeName = currentEpisode.name;
+    const thumbUrl = movie.thumb_url || movie.poster_url || '';
+
+    const viewKey = `${movieSlug}:${episodeSlug}`;
+    const now = Date.now();
+    const lastViewTs = recentViewMap.get(viewKey) || 0;
+    const isNewView = !lastViewTs || now - lastViewTs > 10000;
+    if (isNewView) {
+      recentViewMap.set(viewKey, now);
+    }
+
+    const doPing = async (countAsNewView: boolean) => {
+      const res = await sendWatchPing({
+        sessionId,
+        viewerId,
+        slug: movieSlug,
+        title: movieTitle,
+        episode: episodeName,
+        thumbUrl,
+        isNewView: countAsNewView,
+      });
+      if (!disposed && res) {
+        setLiveCounts({
+          movieWatching: res.movieWatching,
+          movieViews: res.movieViews,
+        });
+      }
+    };
+
+    void doPing(isNewView);
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void doPing(false);
+      }
+    }, 25000);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void doPing(false);
+      }
+    };
+
+    const onPageHide = () => {
+      sendWatchLeave(sessionId);
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', onPageHide);
+
+    return () => {
+      disposed = true;
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', onPageHide);
+      sendWatchLeave(sessionId);
+    };
+  }, [movie?.slug, movie?.name, movie?.thumb_url, movie?.poster_url, currentEpisode?.slug, currentEpisode?.name]);
+
   if (loading && !movie) {
     return (
       <main className="mx-auto min-h-screen max-w-[1400px] px-4 pt-20 pb-12 sm:px-8">
@@ -338,6 +419,20 @@ export function WatchPage() {
                 {movie.origin_name}
                 {activeServer ? ` • Server: ${activeServer.server_name}` : ''}
               </p>
+              {liveCounts && (
+                <div className="mt-1 inline-flex items-center gap-2 text-[11px] font-medium text-neutral-300">
+                  <span className="inline-flex items-center gap-1.5 text-emerald-300">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    <span>
+                      {liveCounts.movieWatching.toLocaleString()} {t.watch.watchingNowSuffix}
+                    </span>
+                  </span>
+                  <span className="text-neutral-600">•</span>
+                  <span className="text-neutral-300">
+                    {liveCounts.movieViews.toLocaleString()} {t.watch.viewsSuffix}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
