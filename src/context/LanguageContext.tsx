@@ -271,6 +271,9 @@ const VI = {
     adultCountryLabel: 'Lọc nhanh 18+ theo quốc gia:',
     adultCatalogNote:
       'Lưu ý: Một số phim có yếu tố 18+ (như Sex Trip / Chuyến đi Quan Hệ) được nguồn gốc gắn thẻ Tình Cảm hoặc Tâm Lý thay vì Phim 18+ — bạn có thể tìm thêm bằng ô Tìm kiếm.',
+    countrySearchPlaceholder: 'Gõ chữ cái hoặc tên quốc gia...',
+    countryQuickLetter: 'Chọn nhanh theo chữ cái',
+    countryNoMatch: 'Không tìm thấy quốc gia phù hợp.',
   },
   latest: {
     title: 'Phim Mới Cập Nhật',
@@ -791,6 +794,9 @@ const EN: Translations = {
     adultCountryLabel: 'Filter 18+ by country:',
     adultCatalogNote:
       'Note: Some mature-rated titles (e.g. Sex Trip) are tagged under Romance or Drama by the upstream source rather than 18+ — you can also find them via Search.',
+    countrySearchPlaceholder: 'Type a letter or country name...',
+    countryQuickLetter: 'Jump by letter',
+    countryNoMatch: 'No matching countries found.',
   },
   latest: {
     title: 'Latest Releases',

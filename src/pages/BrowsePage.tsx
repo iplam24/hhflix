@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, RotateCcw, ShieldAlert } from 'lucide-react';
 import { BrandLoader } from '../components/BrandLoader';
+import { CountryPicker } from '../components/CountryPicker';
 import { MovieCard } from '../components/MovieCard';
 import { useLanguage } from '../context/LanguageContext';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
@@ -195,19 +196,11 @@ export function BrowsePage() {
             ))}
           </select>
 
-          <select
+          <CountryPicker
             value={country}
-            onChange={(e) => updateParam('country', e.target.value)}
-            aria-label={t.browse.filterCountry}
-            className="w-full sm:w-auto rounded-lg border border-white/15 bg-[#11131A] px-3 py-2 text-xs sm:text-sm text-white outline-none focus:border-white/40 cursor-pointer"
-          >
-            <option value="">{t.browse.allCountries}</option>
-            {MOVIE_COUNTRIES.map((c) => (
-              <option key={c.slug} value={c.slug}>
-                {c.label}
-              </option>
-            ))}
-          </select>
+            onChange={(slug) => updateParam('country', slug)}
+            ariaLabel={t.browse.filterCountry}
+          />
 
           <select
             value={lang}
