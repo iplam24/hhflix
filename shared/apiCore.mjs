@@ -1864,6 +1864,8 @@ async function handleSfProxy(request, parsedUrl, clientIp) {
   const contentType = request.headers.get('content-type');
   if (contentType) headers['Content-Type'] = contentType;
 
+  const isStaticAsset = /^public\//i.test(rest);
+  const isMediaSegment = /\.(ts|m4s)$/i.test(rest) || (!isEmbedHost && /\.html$/i.test(rest));
   const target = `https://${host}/${rest}${parsedUrl.search}`;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 15000);
@@ -1875,6 +1877,9 @@ async function handleSfProxy(request, parsedUrl, clientIp) {
       body,
       redirect: 'follow',
       signal: controller.signal,
+      ...(isStaticAsset && method === 'GET' && !range
+        ? { cf: { cacheTtl: 86400, cacheEverything: true } }
+        : {}),
     });
   } catch {
     return new Response(null, { status: 502 });
@@ -1890,15 +1895,20 @@ async function handleSfProxy(request, parsedUrl, clientIp) {
       status: 200,
       headers: {
         'Content-Type': 'application/javascript; charset=utf-8',
-        'Cache-Control': 'no-store',
+        'Cache-Control': 'public, max-age=86400, immutable',
         'X-Content-Type-Options': 'nosniff',
       },
     });
   }
 
+  const cacheControl = isStaticAsset
+    ? 'public, max-age=86400, immutable'
+    : isMediaSegment
+      ? 'private, max-age=3600'
+      : 'no-store';
   const outHeaders = new Headers({
     'Content-Type': ct,
-    'Cache-Control': 'no-store',
+    'Cache-Control': cacheControl,
     'X-Content-Type-Options': 'nosniff',
   });
   for (const h of ['content-range', 'accept-ranges']) {

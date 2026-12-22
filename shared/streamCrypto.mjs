@@ -505,6 +505,71 @@ const SF_APP_WRAP_TAIL = `
   })(__proxy, __proxy, __docProxy, __functionProxy);
 })();`;
 
+const SF_UI_SHIM = `<style>
+.jw-title,.jw-logo,.jw-skip,.jw-nextup-container{display:none!important}
+.jwplayer{background:#000!important}
+</style>
+<script>
+(function(){
+  var realJw = null;
+  var jwCache = new WeakMap();
+  var plCache = new WeakMap();
+  function wrapPlayer(player){
+    if (!player || typeof player !== 'object') return player;
+    var hit = plCache.get(player);
+    if (hit) return hit;
+    try {
+      var p = new Proxy(player, {
+        get: function(t, k){
+          if (k === 'setup') {
+            return function(cfg){
+              var c = {};
+              for (var key in cfg) c[key] = cfg[key];
+              c.hideControls = false;
+              c.controls = true;
+              c.autostart = true;
+              return t.setup(c);
+            };
+          }
+          var v = t[k];
+          if (typeof v === 'function') { try { return v.bind(t); } catch(e){ return v; } }
+          return v;
+        },
+        set: function(t, k, v){ t[k] = v; return true; }
+      });
+      plCache.set(player, p);
+      return p;
+    } catch(e) { return player; }
+  }
+  function wrapJw(jw){
+    if (typeof jw !== 'function') return jw;
+    var hit = jwCache.get(jw);
+    if (hit) return hit;
+    try {
+      var w = new Proxy(jw, {
+        apply: function(t, thisArg, args){
+          return wrapPlayer(Reflect.apply(t, thisArg, args));
+        },
+        get: function(t, k){ return t[k]; },
+        set: function(t, k, v){ t[k] = v; return true; }
+      });
+      jwCache.set(jw, w);
+      return w;
+    } catch(e) { return jw; }
+  }
+  try {
+    var desc = Object.getOwnPropertyDescriptor(window, 'jwplayer');
+    if (!desc || desc.configurable) {
+      Object.defineProperty(window, 'jwplayer', {
+        configurable: true,
+        enumerable: true,
+        get: function(){ return realJw ? wrapJw(realJw) : realJw; },
+        set: function(v){ realJw = v; }
+      });
+    }
+  } catch(e) {}
+})();
+</script>`;
 export function buildSfEmbedHtml(rawHtml, { host, path }) {
   const safeHost = SF_EMBED_HOSTS.has(String(host || '').toLowerCase())
     ? String(host).toLowerCase()
@@ -512,11 +577,14 @@ export function buildSfEmbedHtml(rawHtml, { host, path }) {
   const safePath = typeof path === 'string' && path.startsWith('/') ? path : '/embed/v/x';
   let html = String(rawHtml || '');
   const boot = `<script>window.__REMOTE_DEBUG_ENABLED__=true;window.__SF_HOST__=${JSON.stringify(safeHost)};window.__SF_PATH__=${JSON.stringify(safePath)};</script>`;
-  const inject = boot + SF_EMBED_SHIM;
+  const inject = boot + SF_EMBED_SHIM + SF_UI_SHIM;
   html = html.replace(/<head[^>]*>/i, (m) => m + inject);
   html = html.replace(
     /(src|href)="(\/public\/[^"]+)"/g,
-    (m, attr, p) => `${attr}="${SF_PROXY_PREFIX}${safeHost}${p}"`
+    (m, attr, p) => {
+      const suffix = /^\/public\/static\/app\.[0-9a-f]+\.js$/i.test(p) ? '?w=2' : '';
+      return `${attr}="${SF_PROXY_PREFIX}${safeHost}${p}${suffix}"`;
+    }
   );
   return html;
 }
