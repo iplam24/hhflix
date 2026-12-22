@@ -889,7 +889,7 @@ export function HlsPlayer({
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <svg width="0" height="0" className="absolute pointer-events-none" aria-hidden="true">
         <defs>
           <filter id="xphim-sharpen">
@@ -1212,7 +1212,8 @@ export function HlsPlayer({
                           .filter((l) => l && !l.startsWith('#'));
                         const firstEntry = lines[0];
                         if (!firstEntry) return;
-                        const firstUrl = new URL(firstEntry, nextEpisodeM3u8Url).toString();
+                        const masterBase = new URL(nextEpisodeM3u8Url, window.location.origin);
+                        const firstUrl = new URL(firstEntry, masterBase).toString();
                         const secondRes = await fetch(firstUrl, { signal: controller.signal });
                         if (!secondRes.ok) return;
                         if (firstUrl.includes('.m3u8')) {
@@ -1232,8 +1233,11 @@ export function HlsPlayer({
                     })();
                   } else if (nextEpisodeEmbedUrl) {
                     try {
-                      const origin = new URL(nextEpisodeEmbedUrl).origin;
-                      if (!document.querySelector(`link[rel="preconnect"][href="${origin}"]`)) {
+                      const origin = new URL(nextEpisodeEmbedUrl, window.location.origin).origin;
+                      if (
+                        origin !== window.location.origin &&
+                        !document.querySelector(`link[rel="preconnect"][href="${origin}"]`)
+                      ) {
                         const link = document.createElement('link');
                         link.rel = 'preconnect';
                         link.href = origin;
@@ -1880,26 +1884,32 @@ export function HlsPlayer({
 
       {/* Mode switcher bar under player */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-400">
-        <div className="space-y-1">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 min-w-0">
           {(() => {
-            const isVip4kEmbed =
-              /\b4k\b|vip pro/i.test(serverLabel || '') || Boolean(embedUrl?.includes('streamvsmov'));
+            const isVip4kEmbed = /\b4k\b|vip pro/i.test(serverLabel || '');
+            const cleanLabel = (serverLabel || '')
+              .replace(/\(embed\)/gi, '')
+              .replace(/\(không\s*qc\s*•?\s*hls\)/gi, '')
+              .replace(/\(hls\)/gi, '')
+              .replace(/hhpanda/gi, 'VIP')
+              .replace(/\s+/g, ' ')
+              .trim();
             return (
               <>
-                <span>
+                <span className="truncate">
                   {t.player.playerLabel}{' '}
                   <strong className="text-neutral-200">
                     {mode === 'hls'
                       ? `${t.player.hlsLive}${detectedRes ? ` (${detectedRes})` : ''}`
                       : isVip4kEmbed
-                        ? serverLabel || t.player.vsmovPlayerLabel
+                        ? cleanLabel || t.player.vsmovPlayerLabel
                         : t.player.embedBackup}
                   </strong>
                 </span>
                 {mode === 'embed' && (
-                  <p className="text-[11px] text-neutral-400">
+                  <span className="text-[11px] text-neutral-500">
                     {isVip4kEmbed ? t.player.vsmovEmbedNote : t.player.embedNote}
-                  </p>
+                  </span>
                 )}
               </>
             );

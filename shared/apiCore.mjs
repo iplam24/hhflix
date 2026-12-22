@@ -1,4 +1,5 @@
 import { localWatchTracker } from './localWatchTracker.mjs';
+import { localCatalogStore } from './localCatalogStore.mjs';
 import {
   buildSessionCookie,
   generateSessionToken,
@@ -8,20 +9,41 @@ import {
   pickAvatarColor,
   verifyPassword,
 } from './authCrypto.mjs';
-
 import {
   HHPANDA_DOMAINS,
-  hhpandaCatalog,
-  hhpandaFindPostIdBySlug,
-  hhpandaMovieById,
+  getKnownHhpandaHosts,
   hhpandaPlay,
   hhpandaSearch,
-  hhpandaSlugFromPermalink,
+  seedHhpandaDomain,
 } from './hhpanda.mjs';
+import {
+  DEFAULT_STREAM_SECRET,
+  buildFrameWrapperHtml,
+  buildHlsFrameHtml,
+  isSafeUpstreamUrl,
+  rewriteHlsManifest,
+  signStreamToken,
+  verifyStreamToken,
+} from './streamCrypto.mjs';
+import {
+  BROWSER_USER_AGENT,
+  PHIMAPI_BASE,
+  PHIMAPI_CDN,
+  VSMOV_BASE,
+  fetchHhpandaCatalogPageRaw,
+  fetchHhpandaDetailRawByIdDirect,
+  fetchHhpandaDetailRawBySlugDirect,
+  fetchPhimApiDetailRawDirect,
+  fetchVsmovDetailRawDirect,
+  isChineseDonghua,
+  isSameMovie,
+  normalizeHhpandaRawItem,
+  normalizePhimApiRawItem,
+  normalizeTmdb,
+  normalizeVsmovRawItem,
+  stripHtml,
+} from './upstreamSources.mjs';
 
-const PHIMAPI_BASE = 'https://phimapi.com';
-const PHIMAPI_CDN = 'https://phimimg.com';
-const VSMOV_BASE = 'https://vsmov.com';
 const WIRE_SECRET = 'xp_9f3b7d1a4c8e2f60';
 const ASSET_MASK = 'xp_a5c9e1b3';
 const ALLOWED_IMAGE_HOSTS = new Set([
@@ -30,7 +52,7 @@ const ALLOWED_IMAGE_HOSTS = new Set([
   'vsmov.com',
   ...HHPANDA_DOMAINS.map((base) => {
     try {
-      return new URL(base).hostname;
+      return new URL(base).hostname.toLowerCase();
     } catch {
       return '';
     }
@@ -42,17 +64,66 @@ const textDecoder = new TextDecoder();
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const SEARCH_CACHE_TTL_MS = 3 * 60 * 1000;
 const STALE_TTL_MS = 30 * 60 * 1000;
+const DETAIL_FRESH_MS = 60 * 60 * 1000;
+const DETAIL_STALE_MS = 24 * 60 * 60 * 1000;
+const SEARCH_BG_REFRESH_MS = 30 * 60 * 1000;
+const DOMAIN_SYNC_TTL_MS = 5 * 60 * 1000;
 const UPSTREAM_TIMEOUT_MS = 7000;
+const SEARCH_PRIMARY_TIMEOUT_MS = 4500;
+const SEARCH_SECONDARY_TIMEOUT_MS = 1200;
+const CANONICAL_SEARCH_LIMIT = 48;
+const CANONICAL_SECONDARY_SEARCH_LIMIT = 24;
 const MAX_CACHE_ENTRIES = 400;
 const MAX_RATE_ENTRIES = 1000;
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_MAX_REQ = 120;
 const ASSET_RATE_MAX_REQ = 600;
+const STREAM_RATE_MAX_REQ = 1200;
 const SIGNATURE_TOLERANCE_SEC = 120;
 const RETRY_DELAYS_MS = [200, 450];
 const RETRYABLE_STATUSES = new Set([408, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524]);
-const BROWSER_USER_AGENT =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+let lastDomainSyncMs = 0;
+const streamRateMap = new Map();
+const searchRefreshedMap = new Map();
+
+function getCatalog(env) {
+  if (env?.MOVIE_CATALOG) {
+    return typeof env.MOVIE_CATALOG.getByName === 'function'
+      ? env.MOVIE_CATALOG.getByName('global-catalog')
+      : env.MOVIE_CATALOG.get(env.MOVIE_CATALOG.idFromName('global-catalog'));
+  }
+  return localCatalogStore;
+}
+
+function getStreamSecret(env) {
+  return (env && typeof env.STREAM_SECRET === 'string' && env.STREAM_SECRET.trim()) || DEFAULT_STREAM_SECRET;
+}
+
+async function ensureHhpandaSeeded(catalog) {
+  const now = Date.now();
+  if (lastDomainSyncMs && now - lastDomainSyncMs < DOMAIN_SYNC_TTL_MS) return;
+  lastDomainSyncMs = now;
+  try {
+    const saved = await catalog.getSourceDomain({ source: 'hhpanda' });
+    if (saved && (saved.activeBase || saved.candidates?.length)) {
+      seedHhpandaDomain({
+        activeBase: saved.activeBase || '',
+        candidates: saved.candidates || [],
+      });
+    }
+  } catch {
+    // Ignore domain seed read error
+  }
+}
+
+function scheduleBg(ctx, promise) {
+  if (!promise) return;
+  const safe = Promise.resolve(promise).catch(() => {});
+  if (ctx && typeof ctx.waitUntil === 'function') {
+    ctx.waitUntil(safe);
+  }
+}
 
 const VALID_LIST_SLUGS = new Set([
   'phim-bo',
@@ -166,6 +237,11 @@ function isAllowedImageHost(hostname) {
   for (const allowed of ALLOWED_IMAGE_HOSTS) {
     if (host.endsWith(`.${allowed}`)) return true;
   }
+  const dynamicHosts = getKnownHhpandaHosts();
+  if (dynamicHosts.has(host)) return true;
+  for (const allowed of dynamicHosts) {
+    if (allowed && host.endsWith(`.${allowed}`)) return true;
+  }
   return false;
 }
 
@@ -201,6 +277,19 @@ function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function withSoftTimeout(promise, ms, fallback) {
+  let timerId = null;
+  const timeoutPromise = new Promise((resolve) => {
+    timerId = setTimeout(() => resolve(fallback), ms);
+  });
+  return Promise.race([
+    promise.finally(() => {
+      if (timerId !== null) clearTimeout(timerId);
+    }),
+    timeoutPromise,
+  ]);
+}
+
 function isRetryableError(err) {
   if (!err) return false;
   if (err.name === 'AbortError' || err.name === 'TimeoutError' || err instanceof SyntaxError) {
@@ -212,9 +301,9 @@ function isRetryableError(err) {
   return err instanceof TypeError;
 }
 
-async function fetchJsonAttempt(url, ttlSec) {
+async function fetchJsonAttempt(url, ttlSec, timeoutMs = UPSTREAM_TIMEOUT_MS) {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const res = await fetch(url, {
@@ -242,7 +331,15 @@ async function fetchJsonAttempt(url, ttlSec) {
   }
 }
 
-async function fetchJsonCached(url, { ttlMs = CACHE_TTL_MS, ctx = null } = {}) {
+async function fetchJsonCached(
+  url,
+  {
+    ttlMs = CACHE_TTL_MS,
+    ctx = null,
+    timeoutMs = UPSTREAM_TIMEOUT_MS,
+    retries = RETRY_DELAYS_MS.length,
+  } = {}
+) {
   const now = Date.now();
   const cached = memoryCache.get(url);
   if (cached && cached.freshUntil > now) {
@@ -273,11 +370,12 @@ async function fetchJsonCached(url, { ttlMs = CACHE_TTL_MS, ctx = null } = {}) {
   }
 
   const ttlSec = Math.max(60, Math.floor(ttlMs / 1000));
+  const maxRetries = Math.max(0, Math.min(retries, RETRY_DELAYS_MS.length));
   let lastError = null;
 
-  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt += 1) {
+  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
     try {
-      const json = await fetchJsonAttempt(url, ttlSec);
+      const json = await fetchJsonAttempt(url, ttlSec, timeoutMs);
       if (json && json.status !== false && json.status !== 'false') {
         const writeTime = Date.now();
         pruneMemoryCache(writeTime);
@@ -305,7 +403,7 @@ async function fetchJsonCached(url, { ttlMs = CACHE_TTL_MS, ctx = null } = {}) {
       return json;
     } catch (err) {
       lastError = err;
-      if (attempt < RETRY_DELAYS_MS.length && isRetryableError(err)) {
+      if (attempt < maxRetries && isRetryableError(err)) {
         await delay(RETRY_DELAYS_MS[attempt]);
         continue;
       }
@@ -324,6 +422,7 @@ function resolveImageUrl(url, cdn = PHIMAPI_CDN) {
   if (!url) return '';
   const trimmed = String(url).trim();
   if (!trimmed) return '';
+  if (trimmed.startsWith('/api/v1/')) return trimmed;
   if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
     return trimmed;
   }
@@ -333,6 +432,7 @@ function resolveImageUrl(url, cdn = PHIMAPI_CDN) {
 function toProxyImageUrl(rawUrl, cdn = PHIMAPI_CDN) {
   const resolved = resolveImageUrl(rawUrl, cdn);
   if (!resolved) return '';
+  if (resolved.startsWith('/api/v1/')) return resolved;
   try {
     const parsed = new URL(resolved);
     if (parsed.protocol === 'https:' && isAllowedImageHost(parsed.hostname)) {
@@ -344,145 +444,135 @@ function toProxyImageUrl(rawUrl, cdn = PHIMAPI_CDN) {
   return resolved;
 }
 
-function stripHtml(html) {
-  if (!html) return '';
-  return String(html)
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#039;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/\s+/g, ' ')
-    .trim();
+function presentMovieItem(rawMovie) {
+  if (!rawMovie || typeof rawMovie !== 'object') return null;
+  const {
+    sources: _sources,
+    primary_source: _primarySource,
+    lists: _lists,
+    search_text: _searchText,
+    ...publicFields
+  } = rawMovie;
+  return {
+    ...publicFields,
+    poster_url: toProxyImageUrl(rawMovie.poster_url),
+    thumb_url: toProxyImageUrl(rawMovie.thumb_url),
+    tmdb: rawMovie.tmdb ? normalizeTmdb(rawMovie.tmdb) : undefined,
+    content: rawMovie.content ? stripHtml(rawMovie.content) : undefined,
+  };
 }
 
-function normalizeTmdb(tmdb) {
-  if (!tmdb || typeof tmdb !== 'object') return undefined;
-  return {
-    ...tmdb,
-    vote_average: Number(tmdb.vote_average) || 0,
-    vote_count: Number(tmdb.vote_count) || 0,
-  };
+function safeOriginReferer(rawUrl) {
+  try {
+    return `${new URL(rawUrl).origin}/`;
+  } catch {
+    return '';
+  }
+}
+
+async function presentEpisodes(serversBySource, streamSecret, { donghuaOnly = false } = {}) {
+  const orderedServers = donghuaOnly
+    ? Array.isArray(serversBySource?.hhpanda) && serversBySource.hhpanda.length > 0
+      ? serversBySource.hhpanda
+      : Array.isArray(serversBySource?.phimapi)
+        ? serversBySource.phimapi
+        : []
+    : [
+        ...(Array.isArray(serversBySource?.phimapi) ? serversBySource.phimapi : []),
+        ...(Array.isArray(serversBySource?.vsmov) ? serversBySource.vsmov : []),
+        ...(Array.isArray(serversBySource?.hhpanda) ? serversBySource.hhpanda : []),
+      ];
+
+  const out = [];
+  for (const srv of orderedServers) {
+    if (!srv || !Array.isArray(srv.server_data)) continue;
+    const cleanName = String(srv.server_name || 'VIP')
+      .replace(/hhpanda/gi, 'VIP')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const signedEps = await Promise.all(
+      srv.server_data.map(async (ep) => {
+        if (!ep || typeof ep !== 'object') return null;
+        if (ep.hp && ep.hp.postId && ep.hp.epSlug) {
+          const token = await signStreamToken(
+            {
+              k: 'hp',
+              p: String(ep.hp.postId),
+              e: String(ep.hp.epSlug),
+              s: String(ep.hp.serverId || '1'),
+              q: String(ep.hp.qualityId || 'pro'),
+            },
+            streamSecret
+          );
+          return {
+            name: String(ep.name || ''),
+            slug: String(ep.slug || ''),
+            filename: String(ep.filename || ep.name || ''),
+            link_embed: `/api/v1/frame?t=${token}`,
+            link_m3u8: '',
+          };
+        }
+
+        const rawM3u8 = String(ep.link_m3u8 || '').trim();
+        const rawEmbed = String(ep.link_embed || '').trim();
+        let linkM3u8 = '';
+        let linkEmbed = '';
+
+        if (rawM3u8 && isSafeUpstreamUrl(rawM3u8)) {
+          const token = await signStreamToken(
+            {
+              k: 'm3u8',
+              u: rawM3u8,
+              r: safeOriginReferer(rawM3u8),
+            },
+            streamSecret
+          );
+          linkM3u8 = `/api/v1/stream/p.m3u8?t=${token}`;
+        }
+
+        if (rawEmbed && isSafeUpstreamUrl(rawEmbed)) {
+          const token = await signStreamToken(
+            {
+              k: 'embed',
+              u: rawEmbed,
+            },
+            streamSecret
+          );
+          linkEmbed = `/api/v1/frame?t=${token}`;
+        }
+
+        if (!linkM3u8 && !linkEmbed) return null;
+        return {
+          name: String(ep.name || ''),
+          slug: String(ep.slug || ''),
+          filename: String(ep.filename || ep.name || ''),
+          link_embed: linkEmbed,
+          link_m3u8: linkM3u8,
+        };
+      })
+    );
+
+    const validEps = signedEps.filter(Boolean);
+    if (validEps.length > 0) {
+      out.push({
+        server_name: cleanName,
+        server_data: validEps,
+      });
+    }
+  }
+  return out;
 }
 
 function normalizePhimApiItem(item, cdn) {
-  if (!item || typeof item !== 'object') return null;
-  return {
-    ...item,
-    poster_url: toProxyImageUrl(item.poster_url, cdn),
-    thumb_url: toProxyImageUrl(item.thumb_url, cdn),
-    tmdb: item.tmdb ? normalizeTmdb(item.tmdb) : undefined,
-  };
+  return presentMovieItem(normalizePhimApiRawItem(item, cdn));
 }
 
 function normalizeVsmovItem(item, defaultQuality = '') {
-  if (!item || typeof item !== 'object') return null;
-  // VSMov swaps poster_url (landscape) and thumb_url (portrait) relative to PhimAPI
-  return {
-    ...item,
-    _id: String(item._id ?? item.slug ?? ''),
-    poster_url: toProxyImageUrl(item.thumb_url || item.poster_url, VSMOV_BASE),
-    thumb_url: toProxyImageUrl(item.poster_url || item.thumb_url, VSMOV_BASE),
-    tmdb: item.tmdb ? normalizeTmdb(item.tmdb) : undefined,
-    quality: item.quality || defaultQuality || undefined,
-    content: item.content ? stripHtml(item.content) : undefined,
-  };
+  return presentMovieItem(normalizeVsmovRawItem(item, defaultQuality));
 }
 
-function normalizeTitleKey(str) {
-  return String(str || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-}
-
-function isSameMovie(a, b) {
-  if (!a || !b) return false;
-  if (a.slug && b.slug && a.slug === b.slug) return true;
-
-  const imdbA = String(a.imdb?.id || '').trim().toLowerCase();
-  const imdbB = String(b.imdb?.id || '').trim().toLowerCase();
-  if (imdbA && imdbB && imdbA === imdbB) return true;
-
-  const tmdbA = String(a.tmdb?.id || '').trim();
-  const tmdbB = String(b.tmdb?.id || '').trim();
-  if (
-    tmdbA &&
-    tmdbB &&
-    tmdbA === tmdbB &&
-    (!a.tmdb?.type || !b.tmdb?.type || a.tmdb.type === b.tmdb.type)
-  ) {
-    return true;
-  }
-
-  const origA = normalizeTitleKey(a.origin_name);
-  const origB = normalizeTitleKey(b.origin_name);
-  if (origA && origB && origA === origB) {
-    if (!a.year || !b.year || Number(a.year) === Number(b.year)) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-function formatAudioLabel(rawServerName) {
-  const lower = String(rawServerName || '').toLowerCase();
-  if (lower.includes('thuyết minh') || lower.includes('thuyet minh')) return 'Thuyết Minh';
-  if (lower.includes('lồng tiếng') || lower.includes('long tieng')) return 'Lồng Tiếng';
-  return 'Vietsub';
-}
-
-function normalizeVsmovServers(rawEpisodes) {
-  const parsed = (Array.isArray(rawEpisodes) ? rawEpisodes : [])
-    .map((srv) => {
-      const cleanName = String(srv?.server_name || '').replace(/\s+/g, ' ').trim();
-      const audioLabel = formatAudioLabel(cleanName);
-      const is4k = /\b4k\b|2160p/i.test(cleanName);
-      const serverData = (Array.isArray(srv?.server_data) ? srv.server_data : [])
-        .map((ep, idx) => {
-          const epNameRaw = String(ep?.name || '').trim();
-          const epName = /^\d+$/.test(epNameRaw) ? `Tập ${epNameRaw}` : epNameRaw || `Tập ${idx + 1}`;
-          return {
-            name: epName,
-            slug: String(ep?.slug || `tap-${idx + 1}`).trim(),
-            filename: String(ep?.filename || epName).trim(),
-            link_embed: String(ep?.link_embed || '').trim(),
-            link_m3u8: String(ep?.link_m3u8 || '').trim(),
-          };
-        })
-        .filter((ep) => Boolean(ep.link_m3u8) || Boolean(ep.link_embed));
-
-      return { cleanName, audioLabel, is4k, server_data: serverData };
-    })
-    .filter((srv) => srv.server_data.length > 0)
-    .sort((a, b) => Number(b.is4k) - Number(a.is4k));
-
-  let fourKCount = 0;
-  let proCount = 0;
-  return parsed.map((srv) => {
-    if (srv.is4k) {
-      fourKCount += 1;
-      const prefix = fourKCount === 1 ? 'VIP 4K' : `VIP 4K #${fourKCount}`;
-      return {
-        server_name: `${prefix} • ${srv.audioLabel}`,
-        server_data: srv.server_data,
-      };
-    }
-    proCount += 1;
-    const prefix = proCount === 1 ? 'VIP Pro' : `VIP Pro #${proCount}`;
-    return {
-      server_name: `${prefix} • ${srv.audioLabel}`,
-      server_data: srv.server_data,
-    };
-  });
-}
-
-async function fetchVsmovCatalog(listSlug, page = 1, limit = 24, ctx = null) {
+async function fetchVsmovCatalog(listSlug, page = 1, limit = 24, ctx = null, catalog = null) {
   const url = `${VSMOV_BASE}/api/danh-sach/${encodeURIComponent(listSlug)}?page=${page}`;
   const raw = await fetchJsonCached(url, { ttlMs: CACHE_TTL_MS, ctx });
   const rawItems = Array.isArray(raw?.items)
@@ -491,12 +581,16 @@ async function fetchVsmovCatalog(listSlug, page = 1, limit = 24, ctx = null) {
       ? raw.data.items
       : [];
   const defaultQuality = listSlug === '4k' ? '4K' : '';
-  const items = rawItems
+  const rawNormalized = rawItems
     .filter((it) => it && typeof it === 'object')
-    .slice(0, limit)
-    .map((it) => normalizeVsmovItem(it, defaultQuality))
+    .map((it) => normalizeVsmovRawItem(it, defaultQuality, [listSlug]))
     .filter(Boolean);
 
+  if (catalog && rawNormalized.length > 0) {
+    scheduleBg(ctx, catalog.upsertMovies({ movies: rawNormalized }));
+  }
+
+  const items = rawNormalized.slice(0, limit).map(presentMovieItem).filter(Boolean);
   const pag = raw?.pagination || raw?.data?.params?.pagination || {};
   const totalItems = Number(pag.totalItems) || items.length;
   const totalItemsPerPage = Math.max(1, Number(pag.totalItemsPerPage) || 20);
@@ -514,32 +608,19 @@ async function fetchVsmovCatalog(listSlug, page = 1, limit = 24, ctx = null) {
   };
 }
 
-async function fetchVsmovDetailRaw(slug, ctx = null) {
-  try {
-    const url = `${VSMOV_BASE}/api/phim/${encodeURIComponent(slug)}`;
-    const raw = await fetchJsonCached(url, { ttlMs: CACHE_TTL_MS, ctx });
-    if (!raw?.status || !raw?.movie) return null;
-
-    const movie = normalizeVsmovItem(raw.movie);
-    const episodes = normalizeVsmovServers(raw.episodes);
-    if (!movie) return null;
-    if (episodes.some((s) => /\b4k\b/i.test(s.server_name)) || /\b4k\b/i.test(movie.quality || '')) {
-      movie.quality = '4K';
-    }
-    return { movie, episodes };
-  } catch {
-    return null;
-  }
-}
-
-async function searchVsmovItems(keyword, limit = 12, ctx = null) {
+async function searchVsmovItems(
+  keyword,
+  limit = 12,
+  ctx = null,
+  { timeoutMs = UPSTREAM_TIMEOUT_MS, retries = RETRY_DELAYS_MS.length } = {}
+) {
   try {
     const searchParams = new URLSearchParams({
       keyword: String(keyword || '').trim(),
       limit: String(limit),
     });
     const url = `${VSMOV_BASE}/api/tim-kiem?${searchParams.toString()}`;
-    const raw = await fetchJsonCached(url, { ttlMs: SEARCH_CACHE_TTL_MS, ctx });
+    const raw = await fetchJsonCached(url, { ttlMs: SEARCH_CACHE_TTL_MS, ctx, timeoutMs, retries });
     const rawItems = Array.isArray(raw?.items)
       ? raw.items
       : Array.isArray(raw?.data?.items)
@@ -547,137 +628,35 @@ async function searchVsmovItems(keyword, limit = 12, ctx = null) {
         : [];
     return rawItems
       .filter((it) => it && typeof it === 'object')
-      .map((it) => normalizeVsmovItem(it))
+      .map((it) => normalizeVsmovRawItem(it))
       .filter(Boolean);
   } catch {
     return [];
   }
 }
 
-function normalizeHhpandaItem(item) {
-  if (!item || typeof item !== 'object' || item.id === undefined) return null;
-  const slug = hhpandaSlugFromPermalink(item.permalink) || `hhpanda-${item.id}`;
-  const categories = Array.isArray(item.categories) ? item.categories : [];
-  const is4k =
-    /\b4k\b/i.test(String(item.quality || '')) ||
-    /\b4k\b/i.test(String(item.episodeLabel || ''));
-  return {
-    _id: `hhpanda_${item.id}`,
-    name: String(item.title || '').trim(),
-    slug,
-    origin_name: String(item.originalTitle || item.title || '').trim(),
-    type: 'series',
-    poster_url: toProxyImageUrl(item.thumb),
-    thumb_url: toProxyImageUrl(item.thumb),
-    episode_current: String(item.lastEpisode || '').trim() || undefined,
-    episode_total: String(item.episodeLabel || '').trim() || undefined,
-    quality: is4k ? '4K' : item.quality ? String(item.quality).trim() : undefined,
-    lang: 'Vietsub',
-    view: Number(item.views) || undefined,
-    category: categories
-      .map((name) => String(name || '').trim())
-      .filter(Boolean)
-      .map((name) => ({ name, slug: normalizeTitleKey(name).replace(/ /g, '-') })),
-    modified: item.modified ? { time: String(item.modified) } : undefined,
-    content: item.content ? stripHtml(item.content) : undefined,
-  };
-}
-
-const HHPANDA_QUALITIES = new Set(['tiktik', 'pro', 'vip4k']);
-
-function buildHhpandaEmbedUrl(postId, epSlug, serverId, qualityId) {
-  const token = encodeAssetToken(`hp|${postId}|${epSlug}|${serverId}|${qualityId}`);
-  return `/api/v1/embed?k=${token}`;
-}
-
-function normalizeHhpandaServers(detail) {
-  const qualities = Array.isArray(detail.qualities) && detail.qualities.length
-    ? detail.qualities
-    : [{ id: 'pro', label: '1080P' }];
-  const orderedQualities = [...qualities].sort(
-    (a, b) =>
-      Number(/\b4k\b/i.test(`${b.id} ${b.label}`)) -
-      Number(/\b4k\b/i.test(`${a.id} ${a.label}`))
-  );
-  const rawServers = Array.isArray(detail.servers) ? detail.servers : [];
-  const servers = [];
-
-  for (const quality of orderedQualities) {
-    const qualityId = String(quality?.id || 'pro');
-    const is4k = /\b4k\b/i.test(`${qualityId} ${quality?.label || ''}`);
-    const qualityPrefix = is4k
-      ? 'HHPanda 4K'
-      : qualityId === 'tiktik'
-        ? 'HHPanda 1080P V1'
-        : 'HHPanda 1080P V2';
-
-    for (const srv of rawServers) {
-      const serverId = Number(srv?.id) || 1;
-      const serverData = (Array.isArray(srv?.episodes) ? srv.episodes : [])
-        .map((ep, idx) => {
-          const epSlug = String(ep?.slug || `tap-${idx + 1}`).trim();
-          const epName = String(ep?.name || '').trim() || `Tập ${idx + 1}`;
-          if (!epSlug) return null;
-          return {
-            name: epName,
-            slug: epSlug,
-            filename: epName,
-            link_embed: buildHhpandaEmbedUrl(detail.id, epSlug, serverId, qualityId),
-            link_m3u8: '',
-          };
-        })
-        .filter(Boolean);
-
-      if (serverData.length === 0) continue;
-      servers.push({
-        server_name: `${qualityPrefix} • ${formatAudioLabel(srv?.name || '')} (Embed)`,
-        server_data: serverData,
-      });
-    }
-  }
-
-  return servers;
-}
-
-async function fetchHhpandaDetailRawById(postId) {
+async function searchHhpandaItems(
+  keyword,
+  limit = 12,
+  { timeoutMs = UPSTREAM_TIMEOUT_MS, allowReprobe = true, ctx = null } = {}
+) {
   try {
-    const detail = await hhpandaMovieById(postId);
-    if (!detail) return null;
-    const movie = normalizeHhpandaItem(detail);
-    if (!movie) return null;
-    const episodes = normalizeHhpandaServers(detail);
-    if (episodes.length === 0) return null;
-    return { movie, episodes };
-  } catch {
-    return null;
-  }
-}
-
-async function fetchHhpandaDetailRaw(slug) {
-  try {
-    const postId = await hhpandaFindPostIdBySlug(slug);
-    if (!postId) return null;
-    return await fetchHhpandaDetailRawById(postId);
-  } catch {
-    return null;
-  }
-}
-
-async function searchHhpandaItems(keyword, limit = 12) {
-  try {
-    const items = await hhpandaSearch(keyword, limit);
-    return items.map((it) => normalizeHhpandaItem(it)).filter(Boolean);
+    const items = await hhpandaSearch(keyword, limit, { timeoutMs, allowReprobe, ctx });
+    return items.map((it) => normalizeHhpandaRawItem(it)).filter(Boolean);
   } catch {
     return [];
   }
 }
 
-async function fetchHhpandaCatalogMapped(page = 1, limit = 24) {
-  const raw = await hhpandaCatalog(page);
-  const allItems = (raw.items || []).map((it) => normalizeHhpandaItem(it)).filter(Boolean);
-  const items = allItems.slice(0, limit);
-  const totalItems = Number(raw.total) || allItems.length;
-  const totalPages = Math.max(1, Number(raw.pages) || 1);
+async function fetchHhpandaCatalogMapped(page = 1, limit = 24, ctx = null, catalog = null) {
+  const raw = await fetchHhpandaCatalogPageRaw(page, { ctx, timeoutMs: UPSTREAM_TIMEOUT_MS });
+  const rawItems = raw.items || [];
+  if (catalog && rawItems.length > 0) {
+    scheduleBg(ctx, catalog.upsertMovies({ movies: rawItems }));
+  }
+  const items = rawItems.slice(0, limit).map(presentMovieItem).filter(Boolean);
+  const totalItems = Number(raw.pagination?.totalItems) || rawItems.length;
+  const totalPages = Math.max(1, Number(raw.pagination?.totalPages) || 1);
   return {
     items,
     cdnDomain: '',
@@ -690,40 +669,14 @@ async function fetchHhpandaCatalogMapped(page = 1, limit = 24) {
   };
 }
 
-async function fetchPhimApiDetailRaw(slug, ctx = null) {
-  try {
-    const url = `${PHIMAPI_BASE}/phim/${encodeURIComponent(slug)}`;
-    const raw = await fetchJsonCached(url, { ttlMs: CACHE_TTL_MS, ctx });
-    if (!raw?.status || !raw?.movie) return null;
-
-    const movie = {
-      ...raw.movie,
-      poster_url: toProxyImageUrl(raw.movie.poster_url, PHIMAPI_CDN),
-      thumb_url: toProxyImageUrl(raw.movie.thumb_url, PHIMAPI_CDN),
-      tmdb: raw.movie.tmdb ? normalizeTmdb(raw.movie.tmdb) : undefined,
-      content: stripHtml(raw.movie.content),
-    };
-
-    const episodes = (raw.episodes ?? [])
-      .map((srv) => ({
-        audioLabel: formatAudioLabel(srv.server_name),
-        server_data: (srv.server_data ?? []).filter(
-          (ep) => Boolean(ep?.link_m3u8?.trim()) || Boolean(ep?.link_embed?.trim())
-        ),
-      }))
-      .filter((srv) => srv.server_data.length > 0)
-      .map((srv, idx) => ({
-        server_name: `VIP ${idx + 1} • ${srv.audioLabel} (Không QC • HLS)`,
-        server_data: srv.server_data,
-      }));
-
-    return { movie, episodes };
-  } catch {
-    return null;
-  }
-}
-
-async function searchPhimApiRaw(keyword, page = 1, limit = 48, year = '', ctx = null) {
+async function searchPhimApiRaw(
+  keyword,
+  page = 1,
+  limit = 48,
+  year = '',
+  ctx = null,
+  { timeoutMs = UPSTREAM_TIMEOUT_MS, retries = RETRY_DELAYS_MS.length } = {}
+) {
   const searchParams = new URLSearchParams({
     keyword: String(keyword || '').trim().toLowerCase(),
     page: String(page),
@@ -733,12 +686,12 @@ async function searchPhimApiRaw(keyword, page = 1, limit = 48, year = '', ctx = 
     searchParams.set('year', String(year));
   }
   const url = `${PHIMAPI_BASE}/v1/api/tim-kiem?${searchParams.toString()}`;
-  const raw = await fetchJsonCached(url, { ttlMs: SEARCH_CACHE_TTL_MS, ctx });
+  const raw = await fetchJsonCached(url, { ttlMs: SEARCH_CACHE_TTL_MS, ctx, timeoutMs, retries });
   const cdn = raw?.data?.APP_DOMAIN_CDN_IMAGE || PHIMAPI_CDN;
   const rawItems = Array.isArray(raw?.data?.items)
     ? raw.data.items.filter((item) => item && typeof item === 'object')
     : [];
-  const items = rawItems.map((item) => normalizePhimApiItem(item, cdn)).filter(Boolean);
+  const items = rawItems.map((item) => normalizePhimApiRawItem(item, cdn)).filter(Boolean);
   const rawPag = raw?.data?.params?.pagination;
   return {
     items,
@@ -756,24 +709,96 @@ function mapLangToListSlug(sortLang) {
   return '';
 }
 
-async function fetchPhimApiCatalog(searchParams, ctx = null) {
+async function fetchPhimApiCatalog(searchParams, ctx = null, env = null) {
+  const catalog = getCatalog(env);
   const page = Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1);
   const limit = Math.min(64, Math.max(10, Number.parseInt(searchParams.get('limit') || '24', 10) || 24));
-
-  if ((searchParams.get('source') || '').trim().toLowerCase() === 'hhpanda') {
-    return fetchHhpandaCatalogMapped(page, limit);
-  }
-
   const list = (searchParams.get('list') || '').trim();
-  if (VSMOV_ONLY_LIST_SLUGS.has(list)) {
-    return fetchVsmovCatalog(list, page, limit, ctx);
-  }
   const category = (searchParams.get('category') || '').trim();
   const country = (searchParams.get('country') || '').trim();
   const year = (searchParams.get('year') || '').trim();
   const sortField = (searchParams.get('sort_field') || '').trim();
   const sortType = (searchParams.get('sort_type') || '').trim();
   const sortLang = (searchParams.get('sort_lang') || '').trim();
+  const sourceParam = (searchParams.get('source') || '').trim().toLowerCase();
+
+  // 100% HHPanda source for Chinese Donghua (hoat-hinh + trung-quoc)
+  const isDonghuaOnly =
+    sourceParam === 'hhpanda' || (list === 'hoat-hinh' && country === 'trung-quoc');
+
+  if (isDonghuaOnly) {
+    await ensureHhpandaSeeded(catalog);
+    const hasExtraFilters = Boolean(category || year || (sortField && sortField !== 'modified.time') || sortType === 'asc');
+    try {
+      const dbRes = await catalog.queryCatalog({
+        source: 'hhpanda',
+        list: 'hoat-hinh',
+        country: 'trung-quoc',
+        category,
+        year,
+        sortField: sortField || 'modified.time',
+        sortType: sortType || 'desc',
+        sortLang,
+        page,
+        limit,
+      });
+      if (hasExtraFilters && dbRes.items.length > 0) {
+        return {
+          items: dbRes.items.map(presentMovieItem).filter(Boolean),
+          cdnDomain: '',
+          pagination: dbRes.pagination,
+        };
+      }
+      if (!hasExtraFilters && dbRes.items.length >= Math.min(limit, 12)) {
+        return {
+          items: dbRes.items.map(presentMovieItem).filter(Boolean),
+          cdnDomain: '',
+          pagination: dbRes.pagination,
+        };
+      }
+    } catch {
+      // Fall through to live HHPanda fetch
+    }
+
+    try {
+      return await fetchHhpandaCatalogMapped(page, limit, ctx, catalog);
+    } catch (err) {
+      const fallback = await catalog.queryCatalog({
+        source: 'hhpanda',
+        category,
+        year,
+        sortField: sortField || 'modified.time',
+        sortType: sortType || 'desc',
+        sortLang,
+        page,
+        limit,
+      }).catch(() => null);
+      if (fallback && fallback.items.length > 0) {
+        return {
+          items: fallback.items.map(presentMovieItem).filter(Boolean),
+          cdnDomain: '',
+          pagination: fallback.pagination,
+        };
+      }
+      throw err;
+    }
+  }
+
+  if (VSMOV_ONLY_LIST_SLUGS.has(list)) {
+    try {
+      return await fetchVsmovCatalog(list, page, limit, ctx, catalog);
+    } catch (err) {
+      const fallback = await catalog.queryCatalog({ list, page, limit }).catch(() => null);
+      if (fallback && fallback.items.length > 0) {
+        return {
+          items: fallback.items.map(presentMovieItem).filter(Boolean),
+          cdnDomain: '',
+          pagination: fallback.pagination,
+        };
+      }
+      throw err;
+    }
+  }
 
   const query = new URLSearchParams();
   query.set('page', String(page));
@@ -782,9 +807,11 @@ async function fetchPhimApiCatalog(searchParams, ctx = null) {
   if (sortType) query.set('sort_type', sortType);
 
   let endpointPath = '';
+  const extraLists = [];
 
   if (VALID_LIST_SLUGS.has(list)) {
     endpointPath = `/v1/api/danh-sach/${encodeURIComponent(list)}`;
+    extraLists.push(list);
     if (category) query.set('category', category);
     if (country) query.set('country', country);
     if (year) query.set('year', year);
@@ -802,22 +829,62 @@ async function fetchPhimApiCatalog(searchParams, ctx = null) {
     endpointPath = `/v1/api/nam/${encodeURIComponent(year)}`;
     if (sortLang) query.set('sort_lang', sortLang);
   } else if (sortLang && mapLangToListSlug(sortLang)) {
-    endpointPath = `/v1/api/danh-sach/${mapLangToListSlug(sortLang)}`;
+    const mapped = mapLangToListSlug(sortLang);
+    endpointPath = `/v1/api/danh-sach/${mapped}`;
+    extraLists.push(mapped);
   }
 
-  // Default all latest movies across the full 30k+ catalog
-  if (!endpointPath) {
-    const url = `${PHIMAPI_BASE}/danh-sach/phim-moi-cap-nhat-v3?page=${page}`;
+  try {
+    // Default all latest movies across the full 30k+ catalog
+    if (!endpointPath) {
+      const url = `${PHIMAPI_BASE}/danh-sach/phim-moi-cap-nhat-v3?page=${page}`;
+      const raw = await fetchJsonCached(url, { ttlMs: CACHE_TTL_MS, ctx });
+      const cdn = raw?.pathImage || PHIMAPI_CDN;
+      const rawItems = Array.isArray(raw?.items)
+        ? raw.items.filter((it) => it && typeof it === 'object')
+        : [];
+      const rawNormalized = rawItems
+        .map((it) => normalizePhimApiRawItem(it, cdn, extraLists))
+        .filter(Boolean);
+      if (rawNormalized.length > 0) {
+        scheduleBg(ctx, catalog.upsertMovies({ movies: rawNormalized }));
+      }
+      const items = rawNormalized.slice(0, limit).map(presentMovieItem).filter(Boolean);
+      const pag = raw?.pagination || {};
+      const totalItems = pag.totalItems ?? items.length;
+      const totalItemsPerPage = Math.max(1, Number(pag.totalItemsPerPage) || 24);
+      const totalPages = pag.totalPages ?? Math.max(1, Math.ceil(totalItems / totalItemsPerPage));
+
+      return {
+        items,
+        cdnDomain: '',
+        pagination: {
+          totalItems,
+          totalItemsPerPage,
+          currentPage: pag.currentPage ?? page,
+          totalPages,
+        },
+      };
+    }
+
+    const url = `${PHIMAPI_BASE}${endpointPath}?${query.toString()}`;
     const raw = await fetchJsonCached(url, { ttlMs: CACHE_TTL_MS, ctx });
-    const cdn = raw?.pathImage || PHIMAPI_CDN;
-    const rawItems = Array.isArray(raw?.items)
-      ? raw.items.filter((it) => it && typeof it === 'object')
+    const cdn = raw?.data?.APP_DOMAIN_CDN_IMAGE || PHIMAPI_CDN;
+    const rawItems = Array.isArray(raw?.data?.items)
+      ? raw.data.items.filter((it) => it && typeof it === 'object')
       : [];
-    const items = rawItems.slice(0, limit).map((it) => normalizePhimApiItem(it, cdn)).filter(Boolean);
-    const pag = raw?.pagination || {};
-    const totalItems = pag.totalItems ?? items.length;
-    const totalItemsPerPage = Math.max(1, Number(pag.totalItemsPerPage) || 24);
-    const totalPages = pag.totalPages ?? Math.max(1, Math.ceil(totalItems / totalItemsPerPage));
+    const rawNormalized = rawItems
+      .map((it) => normalizePhimApiRawItem(it, cdn, extraLists))
+      .filter(Boolean);
+    if (rawNormalized.length > 0) {
+      scheduleBg(ctx, catalog.upsertMovies({ movies: rawNormalized }));
+    }
+    const items = rawNormalized.map(presentMovieItem).filter(Boolean);
+
+    const rawPag = raw?.data?.params?.pagination;
+    const totalItems = rawPag?.totalItems ?? items.length;
+    const totalItemsPerPage = Math.max(1, Number(rawPag?.totalItemsPerPage) || limit);
+    const totalPages = Math.max(1, Math.ceil(totalItems / totalItemsPerPage));
 
     return {
       items,
@@ -825,97 +892,154 @@ async function fetchPhimApiCatalog(searchParams, ctx = null) {
       pagination: {
         totalItems,
         totalItemsPerPage,
-        currentPage: pag.currentPage ?? page,
+        currentPage: rawPag?.currentPage ?? page,
         totalPages,
+        pageRanges: rawPag?.pageRanges,
       },
     };
+  } catch (err) {
+    const fallback = await catalog
+      .queryCatalog({
+        list,
+        category,
+        country,
+        year,
+        sortField: sortField || 'modified.time',
+        sortType: sortType || 'desc',
+        sortLang,
+        page,
+        limit,
+      })
+      .catch(() => null);
+    if (fallback && fallback.items.length > 0) {
+      return {
+        items: fallback.items.map(presentMovieItem).filter(Boolean),
+        cdnDomain: '',
+        pagination: fallback.pagination,
+      };
+    }
+    throw err;
   }
-
-  const url = `${PHIMAPI_BASE}${endpointPath}?${query.toString()}`;
-  const raw = await fetchJsonCached(url, { ttlMs: CACHE_TTL_MS, ctx });
-  const cdn = raw?.data?.APP_DOMAIN_CDN_IMAGE || PHIMAPI_CDN;
-  const rawItems = Array.isArray(raw?.data?.items)
-    ? raw.data.items.filter((it) => it && typeof it === 'object')
-    : [];
-  const items = rawItems.map((it) => normalizePhimApiItem(it, cdn)).filter(Boolean);
-
-  const rawPag = raw?.data?.params?.pagination;
-  const totalItems = rawPag?.totalItems ?? items.length;
-  const totalItemsPerPage = Math.max(1, Number(rawPag?.totalItemsPerPage) || limit);
-  const totalPages = Math.max(1, Math.ceil(totalItems / totalItemsPerPage));
-
-  return {
-    items,
-    cdnDomain: '',
-    pagination: {
-      totalItems,
-      totalItemsPerPage,
-      currentPage: rawPag?.currentPage ?? page,
-      totalPages,
-      pageRanges: rawPag?.pageRanges,
-    },
-  };
 }
 
-async function handleTitleDetail(slug, ctx = null) {
-  const [phimRes, vsmovRes, hhpandaRes] = await Promise.allSettled([
-    fetchPhimApiDetailRaw(slug, ctx),
-    fetchVsmovDetailRaw(slug, ctx),
-    fetchHhpandaDetailRaw(slug),
-  ]);
+async function refreshMovieDetailFromSources(slug, existing, catalog, ctx = null) {
+  await ensureHhpandaSeeded(catalog);
+  const savedSources = existing?.sources || {};
+  const savedMovie = existing?.movie || null;
+  const knownDonghua =
+    existing?.primarySource === 'hhpanda' || (savedMovie ? isChineseDonghua(savedMovie) : false);
 
-  let phimData = phimRes.status === 'fulfilled' ? phimRes.value : null;
-  let vsmovData = vsmovRes.status === 'fulfilled' ? vsmovRes.value : null;
-  let hhpandaData = hhpandaRes.status === 'fulfilled' ? hhpandaRes.value : null;
+  let phimData = null;
+  let vsmovData = null;
+  let hhpandaData = null;
 
-  if (phimData && !vsmovData) {
-    const query = phimData.movie.origin_name || phimData.movie.name;
-    if (query) {
-      const candidates = await searchVsmovItems(query, 8, ctx);
-      const match = candidates.find((cand) => isSameMovie(phimData.movie, cand));
-      if (match && match.slug) {
-        vsmovData = await fetchVsmovDetailRaw(match.slug, ctx);
-      }
+  if (knownDonghua) {
+    const hpId = savedSources.hhpanda?.id;
+    hhpandaData = hpId
+      ? await fetchHhpandaDetailRawByIdDirect(hpId, { ctx, timeoutMs: 6000 })
+      : await fetchHhpandaDetailRawBySlugDirect(slug, savedMovie?.name || '', {
+          ctx,
+          timeoutMs: 6000,
+        });
+
+    if (!hhpandaData) {
+      // Only fall back to PhimAPI if HHPanda genuinely does not have this title
+      const phimSlug = savedSources.phimapi?.slug || slug;
+      phimData = await fetchPhimApiDetailRawDirect(phimSlug, 5500);
     }
-  } else if (vsmovData && !phimData) {
-    const query = vsmovData.movie.origin_name || vsmovData.movie.name;
-    if (query) {
-      try {
-        const res = await searchPhimApiRaw(query, 1, 8, '', ctx);
-        const match = res.items.find((cand) => isSameMovie(vsmovData.movie, cand));
-        if (match && match.slug) {
-          phimData = await fetchPhimApiDetailRaw(match.slug, ctx);
+  } else {
+    const phimSlug = savedSources.phimapi?.slug || slug;
+    const vsmovSlug = savedSources.vsmov?.slug || '';
+    const hasKnownSources = Boolean(savedSources.phimapi || savedSources.vsmov || savedSources.hhpanda);
+
+    if (hasKnownSources) {
+      const [pRes, vRes, hRes] = await Promise.allSettled([
+        savedSources.phimapi || !savedSources.vsmov
+          ? fetchPhimApiDetailRawDirect(phimSlug, 6000)
+          : Promise.resolve(null),
+        vsmovSlug ? fetchVsmovDetailRawDirect(vsmovSlug, 5000) : Promise.resolve(null),
+        savedSources.hhpanda?.id
+          ? fetchHhpandaDetailRawByIdDirect(savedSources.hhpanda.id, { ctx, timeoutMs: 5000 })
+          : Promise.resolve(null),
+      ]);
+      phimData = pRes.status === 'fulfilled' ? pRes.value : null;
+      vsmovData = vRes.status === 'fulfilled' ? vRes.value : null;
+      hhpandaData = hRes.status === 'fulfilled' ? hRes.value : null;
+    } else {
+      // Unknown slug: probe all 3 sources once and remember exact source mapping in SQLite
+      const [pRes, vRes, hRes] = await Promise.allSettled([
+        fetchPhimApiDetailRawDirect(slug, 6000),
+        fetchVsmovDetailRawDirect(slug, 5000),
+        fetchHhpandaDetailRawBySlugDirect(slug, '', { ctx, timeoutMs: 5000 }),
+      ]);
+      phimData = pRes.status === 'fulfilled' ? pRes.value : null;
+      vsmovData = vRes.status === 'fulfilled' ? vRes.value : null;
+      hhpandaData = hRes.status === 'fulfilled' ? hRes.value : null;
+    }
+
+    // If newly discovered movie turns out to be Chinese Donghua, prefer 100% HHPanda
+    const probeMovie = hhpandaData?.movie || phimData?.movie || vsmovData?.movie;
+    if (probeMovie && isChineseDonghua(probeMovie) && !hhpandaData) {
+      hhpandaData = await fetchHhpandaDetailRawBySlugDirect(
+        slug,
+        probeMovie.name || probeMovie.origin_name || '',
+        { ctx, timeoutMs: 5000 }
+      );
+    }
+
+    // Cross-source lookup for non-Donghua only if VSMov or PhimAPI wasn't remembered yet
+    if (probeMovie && !isChineseDonghua(probeMovie)) {
+      if (phimData && !vsmovData && !savedSources.vsmov) {
+        const query = phimData.movie.origin_name || phimData.movie.name;
+        if (query) {
+          const candidates = await searchVsmovItems(query, 8, ctx, {
+            timeoutMs: 2200,
+            retries: 0,
+          });
+          const match = candidates.find((cand) => isSameMovie(phimData.movie, cand));
+          if (match?.slug) {
+            vsmovData = await fetchVsmovDetailRawDirect(match.slug, 4500);
+          }
         }
-      } catch {
-        // Ignore cross-source lookup error
+      } else if (vsmovData && !phimData && !savedSources.phimapi) {
+        const query = vsmovData.movie.origin_name || vsmovData.movie.name;
+        if (query) {
+          try {
+            const res = await searchPhimApiRaw(query, 1, 8, '', ctx, {
+              timeoutMs: 2500,
+              retries: 0,
+            });
+            const match = res.items.find((cand) => isSameMovie(vsmovData.movie, cand));
+            if (match?.slug) {
+              phimData = await fetchPhimApiDetailRawDirect(match.slug, 5000);
+            }
+          } catch {
+            // Ignore cross-source lookup error
+          }
+        }
       }
     }
   }
 
-  if (!phimData && !vsmovData && !hhpandaData) return null;
-
-  const baseMovie = phimData
-    ? { ...phimData.movie }
-    : vsmovData
-      ? { ...vsmovData.movie }
-      : { ...hhpandaData.movie };
-
-  if (hhpandaData && baseMovie !== hhpandaData.movie) {
-    if (!baseMovie.content && hhpandaData.movie.content) baseMovie.content = hhpandaData.movie.content;
-    if (!baseMovie.poster_url && hhpandaData.movie.poster_url) {
-      baseMovie.poster_url = hhpandaData.movie.poster_url;
-    }
-    if (!baseMovie.thumb_url && hhpandaData.movie.thumb_url) {
-      baseMovie.thumb_url = hhpandaData.movie.thumb_url;
-    }
-    if (!baseMovie.episode_current && hhpandaData.movie.episode_current) {
-      baseMovie.episode_current = hhpandaData.movie.episode_current;
-    }
-    if (!baseMovie.category?.length && hhpandaData.movie.category?.length) {
-      baseMovie.category = hhpandaData.movie.category;
-    }
+  if (!phimData && !vsmovData && !hhpandaData) {
+    return null;
   }
-  if (phimData && vsmovData) {
+
+  const candidateMovie = hhpandaData?.movie || phimData?.movie || vsmovData?.movie;
+  const isDonghuaFinal =
+    knownDonghua ||
+    Boolean(hhpandaData && isChineseDonghua(hhpandaData.movie)) ||
+    isChineseDonghua(candidateMovie);
+
+  const baseMovie = isDonghuaFinal && hhpandaData
+    ? { ...(savedMovie || {}), ...hhpandaData.movie, slug, primary_source: 'hhpanda' }
+    : phimData
+      ? { ...(savedMovie || {}), ...phimData.movie, slug }
+      : vsmovData
+        ? { ...(savedMovie || {}), ...vsmovData.movie, slug }
+        : { ...(savedMovie || {}), ...hhpandaData.movie, slug };
+
+  if (!isDonghuaFinal && phimData && vsmovData) {
     if (!baseMovie.content && vsmovData.movie.content) baseMovie.content = vsmovData.movie.content;
     if ((!baseMovie.tmdb || !baseMovie.tmdb.vote_average) && vsmovData.movie.tmdb) {
       baseMovie.tmdb = vsmovData.movie.tmdb;
@@ -932,42 +1056,156 @@ async function handleTitleDetail(slug, ctx = null) {
     }
   }
 
-  const vsmovServers = vsmovData ? vsmovData.episodes : [];
-  const has4kServer =
-    vsmovServers.some((s) => /\b4k\b/i.test(s.server_name)) ||
-    /\b4k\b/i.test(vsmovData?.movie?.quality || '');
-  if (has4kServer) {
-    baseMovie.quality = '4K';
-  }
+  const nextSources = {
+    ...(savedSources || {}),
+    ...(phimData?.movie?.sources || {}),
+    ...(vsmovData?.movie?.sources || {}),
+    ...(hhpandaData?.movie?.sources || {}),
+  };
 
-  const episodes = [...(phimData ? phimData.episodes : []), ...vsmovServers];
-
-  if (!hhpandaData) {
-    const query = baseMovie.origin_name || baseMovie.name;
-    if (query) {
-      const candidates = await searchHhpandaItems(query, 8);
-      const match = candidates.find((cand) => isSameMovie(baseMovie, cand));
-      if (match?._id?.startsWith('hhpanda_')) {
-        hhpandaData = await fetchHhpandaDetailRawById(match._id.slice('hhpanda_'.length));
+  const episodesBySource = {};
+  if (isDonghuaFinal && hhpandaData) {
+    // 100% HHPanda episodes for Chinese Donghua
+    episodesBySource.hhpanda = hhpandaData.episodes;
+    if (/\b4k\b/i.test(hhpandaData.movie.quality || '')) {
+      baseMovie.quality = '4K';
+    }
+  } else {
+    if (phimData?.episodes?.length) episodesBySource.phimapi = phimData.episodes;
+    if (vsmovData?.episodes?.length) {
+      episodesBySource.vsmov = vsmovData.episodes;
+      if (
+        vsmovData.episodes.some((s) => /\b4k\b/i.test(s.server_name)) ||
+        /\b4k\b/i.test(vsmovData.movie.quality || '')
+      ) {
+        baseMovie.quality = '4K';
+      }
+    }
+    if (hhpandaData?.episodes?.length) {
+      episodesBySource.hhpanda = hhpandaData.episodes;
+      if (/\b4k\b/i.test(hhpandaData.movie.quality || '')) {
+        baseMovie.quality = '4K';
       }
     }
   }
 
-  if (hhpandaData) {
-    if (/\b4k\b/i.test(hhpandaData.movie.quality || '')) {
-      baseMovie.quality = '4K';
+  baseMovie.sources = nextSources;
+  const savePromise = catalog.saveMovieDetail({
+    slug,
+    movie: baseMovie,
+    sources: nextSources,
+    episodesBySource,
+  });
+  scheduleBg(ctx, savePromise);
+
+  return {
+    movie: baseMovie,
+    episodesBySource,
+    donghuaOnly: isDonghuaFinal && Boolean(episodesBySource.hhpanda?.length),
+  };
+}
+
+async function handleTitleDetail(slug, ctx = null, env = null) {
+  const catalog = getCatalog(env);
+  const streamSecret = getStreamSecret(env);
+  const now = Date.now();
+
+  let existing = null;
+  try {
+    existing = await catalog.getMovieDetail({ slug });
+  } catch {
+    existing = null;
+  }
+
+  const cachedEpSources = existing?.episodesBySource || {};
+  const hasCachedEpisodes = Object.values(cachedEpSources).some(
+    (arr) => Array.isArray(arr) && arr.length > 0
+  );
+
+  if (existing?.movie && hasCachedEpisodes) {
+    const age = now - (existing.detailUpdatedAt || 0);
+    const donghuaOnly =
+      (existing.primarySource === 'hhpanda' || isChineseDonghua(existing.movie)) &&
+      Boolean(cachedEpSources.hhpanda?.length);
+
+    if (age >= DETAIL_FRESH_MS && age < DETAIL_STALE_MS) {
+      scheduleBg(ctx, refreshMovieDetailFromSources(slug, existing, catalog, ctx));
     }
-    episodes.push(...hhpandaData.episodes);
+
+    if (age < DETAIL_STALE_MS) {
+      const episodes = await presentEpisodes(cachedEpSources, streamSecret, { donghuaOnly });
+      if (episodes.length > 0) {
+        return {
+          status: true,
+          movie: presentMovieItem(existing.movie),
+          episodes,
+        };
+      }
+    }
+  }
+
+  const refreshed = await refreshMovieDetailFromSources(slug, existing, catalog, ctx);
+  if (!refreshed) {
+    if (existing?.movie && hasCachedEpisodes) {
+      const donghuaOnly =
+        (existing.primarySource === 'hhpanda' || isChineseDonghua(existing.movie)) &&
+        Boolean(cachedEpSources.hhpanda?.length);
+      return {
+        status: true,
+        movie: presentMovieItem(existing.movie),
+        episodes: await presentEpisodes(cachedEpSources, streamSecret, { donghuaOnly }),
+      };
+    }
+    return null;
   }
 
   return {
     status: true,
-    movie: baseMovie,
-    episodes,
+    movie: presentMovieItem(refreshed.movie),
+    episodes: await presentEpisodes(refreshed.episodesBySource, streamSecret, {
+      donghuaOnly: refreshed.donghuaOnly,
+    }),
   };
 }
 
-async function handleFind(keyword, page = 1, limit = 48, year = '', ctx = null) {
+async function refreshSearchIntoCatalog(normalizedQuery, safeYear, catalog, ctx) {
+  await ensureHhpandaSeeded(catalog);
+  const [phimRes, vsmovRes, hpRes] = await Promise.allSettled([
+    searchPhimApiRaw(normalizedQuery, 1, CANONICAL_SEARCH_LIMIT, safeYear, ctx, {
+      timeoutMs: SEARCH_PRIMARY_TIMEOUT_MS,
+      retries: 1,
+    }),
+    withSoftTimeout(
+      searchVsmovItems(normalizedQuery, CANONICAL_SECONDARY_SEARCH_LIMIT, ctx, {
+        timeoutMs: SEARCH_SECONDARY_TIMEOUT_MS,
+        retries: 0,
+      }),
+      SEARCH_SECONDARY_TIMEOUT_MS,
+      []
+    ),
+    withSoftTimeout(
+      searchHhpandaItems(normalizedQuery, CANONICAL_SECONDARY_SEARCH_LIMIT, {
+        timeoutMs: SEARCH_SECONDARY_TIMEOUT_MS,
+        allowReprobe: false,
+        ctx,
+      }),
+      SEARCH_SECONDARY_TIMEOUT_MS,
+      []
+    ),
+  ]);
+
+  const phimItems = phimRes.status === 'fulfilled' ? phimRes.value.items : [];
+  const vsmovItems = vsmovRes.status === 'fulfilled' ? vsmovRes.value : [];
+  const hpItems = hpRes.status === 'fulfilled' ? hpRes.value : [];
+
+  const toUpsert = [...hpItems, ...phimItems, ...vsmovItems];
+  if (toUpsert.length > 0) {
+    await catalog.upsertMovies({ movies: toUpsert }).catch(() => {});
+  }
+  return { phimRes, phimItems, vsmovItems, hpItems };
+}
+
+async function handleFind(keyword, page = 1, limit = 48, year = '', ctx = null, env = null) {
   const trimmed = String(keyword || '').replace(/\s+/g, ' ').trim().slice(0, 100);
   const safePage = Math.max(1, Number.isFinite(page) ? page : 1);
   const safeLimit = Math.min(48, Math.max(1, Number.isFinite(limit) ? limit : 24));
@@ -997,24 +1235,87 @@ async function handleFind(keyword, page = 1, limit = 48, year = '', ctx = null) 
         page: String(safePage),
         limit: String(safeLimit),
       }),
-      ctx
+      ctx,
+      env
     );
   }
 
+  const catalog = getCatalog(env);
   const normalizedQuery = trimmed.toLowerCase();
-  const [phimSearchRes, vsmovSearchRes, hhpandaSearchRes] = await Promise.allSettled([
-    searchPhimApiRaw(normalizedQuery, safePage, safeLimit, safeYear, ctx),
-    safePage === 1 ? searchVsmovItems(normalizedQuery, Math.min(24, safeLimit), ctx) : Promise.resolve([]),
-    safePage === 1 ? searchHhpandaItems(normalizedQuery, Math.min(24, safeLimit)) : Promise.resolve([]),
-  ]);
+  const yearNum = safeYear ? Number(safeYear) : 0;
+  const minHitThreshold = Math.min(safeLimit, 6);
+
+  // 1. SQLite FTS5 first — instant millisecond responses
+  let dbResult = null;
+  try {
+    dbResult = await catalog.searchMovies({
+      q: normalizedQuery,
+      page: safePage,
+      limit: CANONICAL_SEARCH_LIMIT,
+      year: safeYear,
+    });
+  } catch {
+    dbResult = null;
+  }
 
   if (
-    phimSearchRes.status === 'rejected' &&
-    vsmovSearchRes.status === 'rejected' &&
-    hhpandaSearchRes.status === 'rejected'
+    dbResult &&
+    (dbResult.items.length >= minHitThreshold || (safePage > 1 && dbResult.items.length > 0))
   ) {
-    throw phimSearchRes.reason;
+    if (safePage === 1) {
+      const bgKey = `${normalizedQuery}|${safeYear}`;
+      const lastRef = searchRefreshedMap.get(bgKey) || 0;
+      if (Date.now() - lastRef > SEARCH_BG_REFRESH_MS) {
+        if (searchRefreshedMap.size > 500) searchRefreshedMap.clear();
+        searchRefreshedMap.set(bgKey, Date.now());
+        scheduleBg(ctx, refreshSearchIntoCatalog(normalizedQuery, safeYear, catalog, ctx));
+      }
+    }
+
+    const items = dbResult.items.slice(0, safeLimit).map(presentMovieItem).filter(Boolean);
+    const totalItems = dbResult.pagination?.totalItems ?? dbResult.items.length;
+    const totalItemsPerPage = safeLimit;
+    return {
+      items,
+      cdnDomain: '',
+      pagination: {
+        totalItems,
+        totalItemsPerPage,
+        currentPage: safePage,
+        totalPages: Math.max(1, Math.ceil(totalItems / totalItemsPerPage)),
+      },
+    };
   }
+
+  // 2. Fallback / cold cache: query upstreams in parallel and write-through to SQLite
+  await ensureHhpandaSeeded(catalog);
+  const [phimSearchRes, vsmovSearchRes, hhpandaSearchRes] = await Promise.allSettled([
+    searchPhimApiRaw(normalizedQuery, safePage, CANONICAL_SEARCH_LIMIT, safeYear, ctx, {
+      timeoutMs: SEARCH_PRIMARY_TIMEOUT_MS,
+      retries: 1,
+    }),
+    safePage === 1
+      ? withSoftTimeout(
+          searchVsmovItems(normalizedQuery, CANONICAL_SECONDARY_SEARCH_LIMIT, ctx, {
+            timeoutMs: SEARCH_SECONDARY_TIMEOUT_MS,
+            retries: 0,
+          }),
+          SEARCH_SECONDARY_TIMEOUT_MS,
+          []
+        )
+      : Promise.resolve([]),
+    safePage === 1
+      ? withSoftTimeout(
+          searchHhpandaItems(normalizedQuery, CANONICAL_SECONDARY_SEARCH_LIMIT, {
+            timeoutMs: SEARCH_SECONDARY_TIMEOUT_MS,
+            allowReprobe: false,
+            ctx,
+          }),
+          SEARCH_SECONDARY_TIMEOUT_MS,
+          []
+        )
+      : Promise.resolve([]),
+  ]);
 
   const phimSearch =
     phimSearchRes.status === 'fulfilled'
@@ -1023,43 +1324,53 @@ async function handleFind(keyword, page = 1, limit = 48, year = '', ctx = null) 
   const vsmovItems = vsmovSearchRes.status === 'fulfilled' ? vsmovSearchRes.value : [];
   const hhpandaItems = hhpandaSearchRes.status === 'fulfilled' ? hhpandaSearchRes.value : [];
 
-  const mergedItems = [...phimSearch.items];
-  for (const vItem of vsmovItems) {
-    const existing = mergedItems.find((pItem) => isSameMovie(pItem, vItem));
-    if (existing) {
-      if (/\b4k\b/i.test(vItem.quality || '')) {
-        existing.quality = '4K';
+  if (
+    phimSearchRes.status === 'rejected' &&
+    vsmovItems.length === 0 &&
+    hhpandaItems.length === 0 &&
+    (!dbResult || dbResult.items.length === 0)
+  ) {
+    throw phimSearchRes.reason;
+  }
+
+  // Persist raw items with source tags into SQLite in background
+  const rawToSave = [...hhpandaItems, ...phimSearch.items, ...vsmovItems];
+  if (rawToSave.length > 0) {
+    scheduleBg(ctx, catalog.upsertMovies({ movies: rawToSave }));
+  }
+
+  // Merge giving HHPanda priority for Chinese Donghua
+  const mergedItems = [...(dbResult?.items || [])];
+  const pushUniquePreferDonghua = (candidate) => {
+    const existingIdx = mergedItems.findIndex((it) => isSameMovie(it, candidate));
+    if (existingIdx >= 0) {
+      const existing = mergedItems[existingIdx];
+      if (candidate.primary_source === 'hhpanda' && existing.primary_source !== 'hhpanda') {
+        mergedItems[existingIdx] = candidate;
+      } else {
+        if (/\b4k\b/i.test(candidate.quality || '')) existing.quality = '4K';
+        if (candidate.episode_current && !existing.episode_current) {
+          existing.episode_current = candidate.episode_current;
+        }
       }
     } else {
-      mergedItems.push(vItem);
+      mergedItems.push(candidate);
     }
-  }
+  };
 
-  const mergedSlugs = new Set(mergedItems.map((item) => item.slug));
-  for (const hItem of hhpandaItems) {
-    const existing = mergedItems.find((pItem) => isSameMovie(pItem, hItem));
-    if (existing) {
-      if (/\b4k\b/i.test(hItem.quality || '')) {
-        existing.quality = '4K';
-      }
-      if (hItem.episode_current && !existing.episode_current) {
-        existing.episode_current = hItem.episode_current;
-      }
-    } else if (!mergedSlugs.has(hItem.slug)) {
-      mergedItems.push(hItem);
-      mergedSlugs.add(hItem.slug);
-    }
-  }
+  for (const hItem of hhpandaItems) pushUniquePreferDonghua(hItem);
+  for (const pItem of phimSearch.items) pushUniquePreferDonghua(pItem);
+  for (const vItem of vsmovItems) pushUniquePreferDonghua(vItem);
 
-  const yearNum = safeYear ? Number(safeYear) : 0;
   const yearFiltered = yearNum
     ? mergedItems.filter((item) => item.year && Number(item.year) === yearNum)
     : mergedItems;
 
-  const items = yearFiltered.slice(0, safeLimit);
+  const fullItems = yearFiltered.slice(0, CANONICAL_SEARCH_LIMIT);
+  const items = fullItems.slice(0, safeLimit).map(presentMovieItem).filter(Boolean);
   const totalItems = yearNum
-    ? items.length
-    : Math.max(phimSearch.totalItems, items.length);
+    ? fullItems.length
+    : Math.max(phimSearch.totalItems, fullItems.length);
   const totalItemsPerPage = Math.max(1, phimSearch.totalItemsPerPage || safeLimit);
   const totalPages = Math.max(1, Math.ceil(totalItems / totalItemsPerPage));
 
@@ -1245,24 +1556,188 @@ async function handleAssetProxy(request, parsedUrl, clientIp) {
   });
 }
 
-async function handleHhpandaEmbedRedirect(request, parsedUrl, clientIp) {
+function checkSameOriginMediaRequest(request, parsedUrl) {
   const secFetchSite = (request.headers.get('sec-fetch-site') || '').toLowerCase();
-  if (secFetchSite === 'cross-site') {
-    return new Response(null, { status: 403 });
-  }
-
+  if (secFetchSite === 'cross-site') return false;
   const reqHost = (request.headers.get('host') || parsedUrl.host).toLowerCase();
   const referer = request.headers.get('referer');
   if (referer) {
     try {
-      if (new URL(referer).host.toLowerCase() !== reqHost) {
-        return new Response(null, { status: 403 });
-      }
+      if (new URL(referer).host.toLowerCase() !== reqHost) return false;
     } catch {
-      return new Response(null, { status: 403 });
+      return false;
     }
   }
+  return true;
+}
 
+async function handleStreamProxy(request, parsedUrl, clientIp, env) {
+  if (!checkSameOriginMediaRequest(request, parsedUrl)) {
+    return new Response(null, { status: 403 });
+  }
+  if (!checkRateLimit(clientIp, streamRateMap, STREAM_RATE_MAX_REQ)) {
+    return new Response(null, { status: 429 });
+  }
+
+  const token = parsedUrl.searchParams.get('t') || '';
+  const streamSecret = getStreamSecret(env);
+  const payload = await verifyStreamToken(token, streamSecret);
+  if (!payload || !payload.u || !isSafeUpstreamUrl(payload.u)) {
+    return new Response(null, { status: 403 });
+  }
+
+  const fetchHeaders = {
+    Accept: '*/*',
+    'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8',
+    'User-Agent': BROWSER_USER_AGENT,
+  };
+  if (payload.r && isSafeUpstreamUrl(payload.r)) {
+    fetchHeaders.Referer = payload.r;
+  }
+  const rangeHeader = request.headers.get('range');
+  if (rangeHeader) {
+    fetchHeaders.Range = rangeHeader;
+  }
+
+  const isManifestHint = payload.k === 'm3u8' || parsedUrl.pathname.endsWith('.m3u8');
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), isManifestHint ? 9000 : 15000);
+  let upstreamRes;
+  try {
+    upstreamRes = await fetch(payload.u, {
+      method: 'GET',
+      redirect: 'follow',
+      headers: fetchHeaders,
+      signal: controller.signal,
+      ...(isManifestHint
+        ? {}
+        : {
+            cf: {
+              cacheTtl: 3600,
+              cacheEverything: true,
+            },
+          }),
+    });
+  } catch {
+    return new Response(null, { status: 502 });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+
+  if (!upstreamRes.ok && upstreamRes.status !== 206) {
+    return new Response(null, { status: upstreamRes.status });
+  }
+
+  const finalUrl = upstreamRes.url || payload.u;
+  if (!isSafeUpstreamUrl(finalUrl)) {
+    return new Response(null, { status: 403 });
+  }
+
+  const ct = (upstreamRes.headers.get('content-type') || '').toLowerCase();
+  const looksLikeManifest =
+    isManifestHint || ct.includes('mpegurl') || ct.includes('x-mpegurl');
+
+  if (looksLikeManifest) {
+    const text = await upstreamRes.text();
+    if (text.trimStart().startsWith('#EXTM3U')) {
+      const rewritten = await rewriteHlsManifest(text, finalUrl, payload.r || '', streamSecret);
+      return new Response(rewritten, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8',
+          'Cache-Control': 'private, max-age=30',
+          'X-Content-Type-Options': 'nosniff',
+          'Referrer-Policy': 'no-referrer',
+        },
+      });
+    }
+    return new Response(text, {
+      status: upstreamRes.status,
+      headers: {
+        'Content-Type': upstreamRes.headers.get('content-type') || 'application/octet-stream',
+        'Cache-Control': 'public, max-age=3600',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+
+  const outHeaders = new Headers({
+    'Content-Type': upstreamRes.headers.get('content-type') || 'application/octet-stream',
+    'Cache-Control': 'public, max-age=3600',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+  });
+  for (const h of ['content-range', 'accept-ranges', 'content-length']) {
+    const val = upstreamRes.headers.get(h);
+    if (val) outHeaders.set(h, val);
+  }
+  return new Response(upstreamRes.body, {
+    status: upstreamRes.status,
+    headers: outHeaders,
+  });
+}
+
+async function handleFrameProxy(request, parsedUrl, clientIp, env) {
+  if (!checkSameOriginMediaRequest(request, parsedUrl)) {
+    return new Response(null, { status: 403 });
+  }
+  if (!checkRateLimit(clientIp, assetRateMap, ASSET_RATE_MAX_REQ)) {
+    return new Response(null, { status: 429 });
+  }
+
+  const token = parsedUrl.searchParams.get('t') || '';
+  const streamSecret = getStreamSecret(env);
+  const payload = await verifyStreamToken(token, streamSecret);
+  if (!payload) {
+    return new Response(null, { status: 403 });
+  }
+
+  const htmlHeaders = {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'Referrer-Policy': 'no-referrer',
+    'X-Robots-Tag': 'noindex, nofollow',
+    'X-Content-Type-Options': 'nosniff',
+  };
+
+  if (payload.k === 'hp') {
+    const catalog = getCatalog(env);
+    await ensureHhpandaSeeded(catalog);
+    const play = await hhpandaPlay(payload.p, payload.e, payload.s, payload.q).catch(() => null);
+    const targetUrl = play?.play?.url;
+    if (!targetUrl || !isSafeUpstreamUrl(targetUrl)) {
+      return new Response(null, { status: 404 });
+    }
+    if (/\.m3u8(\?|$)/i.test(targetUrl)) {
+      const m3u8Token = await signStreamToken(
+        { k: 'm3u8', u: targetUrl, r: safeOriginReferer(targetUrl) },
+        streamSecret
+      );
+      return new Response(buildHlsFrameHtml(`/api/v1/stream/p.m3u8?t=${m3u8Token}`), {
+        status: 200,
+        headers: htmlHeaders,
+      });
+    }
+    return new Response(buildFrameWrapperHtml(targetUrl), {
+      status: 200,
+      headers: htmlHeaders,
+    });
+  }
+
+  if (payload.k === 'embed' && payload.u && isSafeUpstreamUrl(payload.u)) {
+    return new Response(buildFrameWrapperHtml(payload.u), {
+      status: 200,
+      headers: htmlHeaders,
+    });
+  }
+
+  return new Response(null, { status: 400 });
+}
+
+async function handleHhpandaEmbedRedirect(request, parsedUrl, clientIp, env) {
+  if (!checkSameOriginMediaRequest(request, parsedUrl)) {
+    return new Response(null, { status: 403 });
+  }
   if (!checkRateLimit(clientIp, assetRateMap, ASSET_RATE_MAX_REQ)) {
     return new Response(null, { status: 429 });
   }
@@ -1282,22 +1757,20 @@ async function handleHhpandaEmbedRedirect(request, parsedUrl, clientIp) {
     tag !== 'hp' ||
     !/^\d{1,10}$/.test(postId || '') ||
     !/^[a-zA-Z0-9_-]{1,40}$/.test(epSlug || '') ||
-    !/^[12]$/.test(serverId || '') ||
-    !HHPANDA_QUALITIES.has(quality || '')
+    !/^[12]$/.test(serverId || '')
   ) {
     return new Response(null, { status: 400 });
   }
 
-  const play = await hhpandaPlay(postId, epSlug, serverId, quality).catch(() => null);
-  const embedUrl = play?.play?.url;
-  if (!embedUrl || !/^https:\/\//i.test(embedUrl)) {
-    return new Response(null, { status: 404 });
-  }
-
+  const streamSecret = getStreamSecret(env);
+  const signed = await signStreamToken(
+    { k: 'hp', p: postId, e: epSlug, s: serverId, q: quality || 'pro' },
+    streamSecret
+  );
   return new Response(null, {
     status: 302,
     headers: {
-      Location: embedUrl,
+      Location: `/api/v1/frame?t=${signed}`,
       'Cache-Control': 'no-store',
     },
   });
@@ -1389,8 +1862,16 @@ export async function handleWebApiRequest(request, clientIp = 'local', ctx = nul
     return handleAssetProxy(request, parsedUrl, clientIp);
   }
 
+  if (cleanPath === '/stream' || cleanPath.startsWith('/stream/')) {
+    return handleStreamProxy(request, parsedUrl, clientIp, env);
+  }
+
+  if (cleanPath === '/frame') {
+    return handleFrameProxy(request, parsedUrl, clientIp, env);
+  }
+
   if (cleanPath === '/embed') {
-    return handleHhpandaEmbedRedirect(request, parsedUrl, clientIp);
+    return handleHhpandaEmbedRedirect(request, parsedUrl, clientIp, env);
   }
 
   if (!isAuthorizedClient(request)) {
@@ -1734,7 +2215,7 @@ export async function handleWebApiRequest(request, clientIp = 'local', ctx = nul
         const results = await Promise.all(
           cats.map((cat) => {
             const p = new URLSearchParams({ category: cat, page: '1', limit: limitPerCat });
-            return fetchPhimApiCatalog(p, ctx).catch(() => ({ items: [] }));
+            return fetchPhimApiCatalog(p, ctx, env).catch(() => ({ items: [] }));
           })
         );
         const seen = new Set();
@@ -1750,7 +2231,7 @@ export async function handleWebApiRequest(request, clientIp = 'local', ctx = nul
         return encodedJsonResponse(200, { items });
       }
 
-      const data = await fetchPhimApiCatalog(parsedUrl.searchParams, ctx);
+      const data = await fetchPhimApiCatalog(parsedUrl.searchParams, ctx, env);
       return encodedJsonResponse(200, data);
     }
 
@@ -1759,7 +2240,7 @@ export async function handleWebApiRequest(request, clientIp = 'local', ctx = nul
       if (!slug) {
         return jsonResponse(400, { error: 'Missing title slug' });
       }
-      const data = await handleTitleDetail(slug, ctx);
+      const data = await handleTitleDetail(slug, ctx, env);
       if (!data) {
         return jsonResponse(404, { error: 'Không tìm thấy phim' });
       }
@@ -1771,7 +2252,7 @@ export async function handleWebApiRequest(request, clientIp = 'local', ctx = nul
       const page = Number.parseInt(parsedUrl.searchParams.get('page') || '1', 10) || 1;
       const limit = Number.parseInt(parsedUrl.searchParams.get('limit') || '48', 10) || 48;
       const year = parsedUrl.searchParams.get('year') || '';
-      const data = await handleFind(q, page, limit, year, ctx);
+      const data = await handleFind(q, page, limit, year, ctx, env);
       return encodedJsonResponse(200, data);
     }
 

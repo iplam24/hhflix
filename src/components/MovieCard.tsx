@@ -78,7 +78,7 @@ export const MovieCard = memo(function MovieCard({
           <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/25 to-transparent" />
 
           {movie.quality && (
-            <span className="absolute top-2 right-2 rounded border border-white/15 bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-white/95 backdrop-blur-xs">
+            <span className="absolute top-2 right-2 rounded border border-white/15 bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-white/95">
               {movie.quality}
             </span>
           )}
@@ -135,19 +135,19 @@ export const MovieCard = memo(function MovieCard({
 
       <div className="absolute top-1.5 left-1.5 sm:top-2 sm:left-2 flex items-center gap-1 sm:gap-1.5">
         {movie.quality && (
-          <span className="rounded border border-white/15 bg-black/65 px-1 sm:px-1.5 py-0.5 text-[9px] sm:text-[10px] font-semibold uppercase text-white/95 backdrop-blur-xs">
+          <span className="rounded border border-white/15 bg-black/75 px-1 sm:px-1.5 py-0.5 text-[9px] sm:text-[10px] font-semibold uppercase text-white/95">
             {movie.quality}
           </span>
         )}
         {movie.lang && movie.lang.toLowerCase().includes('thuyết minh') && (
-          <span className="rounded border border-white/15 bg-black/65 px-1 sm:px-1.5 py-0.5 text-[9px] sm:text-[10px] font-semibold text-neutral-200 backdrop-blur-xs">
+          <span className="rounded border border-white/15 bg-black/75 px-1 sm:px-1.5 py-0.5 text-[9px] sm:text-[10px] font-semibold text-neutral-200">
             TM
           </span>
         )}
       </div>
 
       {movie.episode_current && (
-        <span className="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 max-w-[58%] truncate rounded border border-white/10 bg-black/65 px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-medium text-neutral-200 backdrop-blur-xs">
+        <span className="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 max-w-[58%] truncate rounded border border-white/10 bg-black/75 px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-medium text-neutral-200">
           {movie.episode_current}
         </span>
       )}

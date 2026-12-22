@@ -15,8 +15,14 @@ interface CacheEntry<T> {
   value: T;
 }
 
+interface InflightEntry<T> {
+  promise: Promise<T>;
+  controller: AbortController;
+  subscribers: number;
+}
+
 const memoryCache = new Map<string, CacheEntry<unknown>>();
-const inflightRequests = new Map<string, Promise<unknown>>();
+const inflightRequests = new Map<string, InflightEntry<unknown>>();
 
 function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -90,22 +96,66 @@ async function fetchJsonCached<T>(url: string, signal?: AbortSignal): Promise<T>
     return cached.value as T;
   }
 
-  if (signal) {
-    return fetchJsonOnce<T>(url, signal);
+  if (signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError');
   }
 
-  const inflight = inflightRequests.get(url);
-  if (inflight) {
-    return inflight as Promise<T>;
+  let entry = inflightRequests.get(url) as InflightEntry<T> | undefined;
+  if (!entry) {
+    const controller = new AbortController();
+    const promise = fetchJsonOnce<T>(url, controller.signal).finally(() => {
+      if (inflightRequests.get(url)?.controller === controller) {
+        inflightRequests.delete(url);
+      }
+    });
+    entry = { promise, controller, subscribers: 0 };
+    inflightRequests.set(url, entry as InflightEntry<unknown>);
   }
 
-  const promise = fetchJsonOnce<T>(url);
-  inflightRequests.set(url, promise);
-  try {
-    return await promise;
-  } finally {
-    inflightRequests.delete(url);
+  entry.subscribers += 1;
+
+  if (!signal) {
+    try {
+      return await entry.promise;
+    } finally {
+      entry.subscribers -= 1;
+    }
   }
+
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      entry!.subscribers -= 1;
+      if (entry!.subscribers <= 0) {
+        entry!.controller.abort();
+        if (inflightRequests.get(url)?.controller === entry!.controller) {
+          inflightRequests.delete(url);
+        }
+      }
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+
+    signal.addEventListener('abort', onAbort, { once: true });
+
+    entry!.promise.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        entry!.subscribers -= 1;
+        resolve(value);
+      },
+      (err) => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        entry!.subscribers -= 1;
+        reject(err);
+      }
+    );
+  });
 }
 
 export interface MovieQueryParams {
@@ -263,15 +313,30 @@ export async function fetchMovieDetail(slug: string): Promise<MovieDetailRespons
   );
 }
 
-export async function searchMovies(
+function normalizeSearchParams(keyword: string, year?: string) {
+  return {
+    normalized: keyword.replace(/\s+/g, ' ').trim().slice(0, 100),
+    cleanYear: (year || '').trim(),
+  };
+}
+
+function buildSearchUrl(normalized: string, page: number, limit: number, cleanYear: string): string {
+  const search = new URLSearchParams({
+    page: String(page),
+    limit: String(limit),
+  });
+  if (normalized) search.set('q', normalized.toLowerCase());
+  if (cleanYear) search.set('year', cleanYear);
+  return `${API_BASE}/find?${search.toString()}`;
+}
+
+export function getCachedSearchMovies(
   keyword: string,
   page = 1,
   limit = 48,
-  signal?: AbortSignal,
   year?: string
-): Promise<MovieListResult> {
-  const normalized = keyword.replace(/\s+/g, ' ').trim().slice(0, 100);
-  const cleanYear = (year || '').trim();
+): MovieListResult | null {
+  const { normalized, cleanYear } = normalizeSearchParams(keyword, year);
   if (!normalized && !cleanYear) {
     return {
       items: [],
@@ -280,14 +345,54 @@ export async function searchMovies(
     };
   }
 
-  const search = new URLSearchParams({
-    page: String(page),
-    limit: String(limit),
-  });
-  if (normalized) search.set('q', normalized.toLowerCase());
-  if (cleanYear) search.set('year', cleanYear);
+  const now = Date.now();
+  const exactUrl = buildSearchUrl(normalized, page, limit, cleanYear);
+  const exactCached = memoryCache.get(exactUrl);
+  if (exactCached && exactCached.expiresAt > now) {
+    const val = exactCached.value as MovieListResult;
+    return {
+      ...val,
+      items: val.items.slice(0, limit),
+    };
+  }
 
-  return fetchJsonCached<MovieListResult>(`${API_BASE}/find?${search.toString()}`, signal);
+  if (limit < 48) {
+    const canonicalUrl = buildSearchUrl(normalized, page, 48, cleanYear);
+    const canonicalCached = memoryCache.get(canonicalUrl);
+    if (canonicalCached && canonicalCached.expiresAt > now) {
+      const val = canonicalCached.value as MovieListResult;
+      return {
+        ...val,
+        items: val.items.slice(0, limit),
+      };
+    }
+  }
+
+  return null;
+}
+
+export async function searchMovies(
+  keyword: string,
+  page = 1,
+  limit = 48,
+  signal?: AbortSignal,
+  year?: string
+): Promise<MovieListResult> {
+  const { normalized, cleanYear } = normalizeSearchParams(keyword, year);
+  if (!normalized && !cleanYear) {
+    return {
+      items: [],
+      cdnDomain: '',
+      pagination: { totalItems: 0, totalItemsPerPage: limit, currentPage: 1, totalPages: 1 },
+    };
+  }
+
+  const cached = getCachedSearchMovies(normalized, page, limit, cleanYear);
+  if (cached) {
+    return cached;
+  }
+
+  return fetchJsonCached<MovieListResult>(buildSearchUrl(normalized, page, limit, cleanYear), signal);
 }
 
 export const searchDonghua = searchMovies;

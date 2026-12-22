@@ -1,10 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { startTransition, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Calendar, Clock, RotateCcw, Search, X } from 'lucide-react';
 import { MovieCard } from '../components/MovieCard';
 import { useLanguage } from '../context/LanguageContext';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
-import { fetchMovieList, MOVIE_YEARS, searchMovies } from '../services/kkphim';
+import {
+  fetchMovieList,
+  getCachedSearchMovies,
+  MOVIE_YEARS,
+  searchMovies,
+} from '../services/kkphim';
 import type { MovieItem } from '../types/movie';
 import {
   addRecentSearch,
@@ -20,16 +25,21 @@ export function SearchPage() {
   const selectedYear = searchParams.get('year') || '';
 
   const [input, setInput] = useState(urlQ);
+  const [isComposing, setIsComposing] = useState(false);
   const [items, setItems] = useState<MovieItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recent, setRecent] = useState<string[]>(() => getRecentSearches());
   const [recommended, setRecommended] = useState<MovieItem[]>([]);
-  const [loadingRecs, setLoadingRecs] = useState(true);
+  const [loadingRecs, setLoadingRecs] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const touchStartYRef = useRef<number | null>(null);
+  const recommendedLoadedRef = useRef(false);
   const { t } = useLanguage();
+
+  const trimmedInput = input.trim();
+  const hasQueryOrYear = Boolean(trimmedInput || selectedYear);
 
   const titleDetail = [
     urlQ.trim() ? `"${urlQ.trim()}"` : '',
@@ -72,6 +82,8 @@ export function SearchPage() {
   }, []);
 
   useEffect(() => {
+    if (hasQueryOrYear || recommendedLoadedRef.current) return;
+    recommendedLoadedRef.current = true;
     let cancelled = false;
     setLoadingRecs(true);
     fetchMovieList({ page: 1, limit: 16 })
@@ -81,6 +93,7 @@ export function SearchPage() {
         }
       })
       .catch(() => {
+        recommendedLoadedRef.current = false;
         if (!cancelled) setRecommended([]);
       })
       .finally(() => {
@@ -89,11 +102,10 @@ export function SearchPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [hasQueryOrYear]);
 
   useEffect(() => {
-    const trimmed = input.trim();
-    if (!trimmed && !selectedYear) {
+    if (!trimmedInput && !selectedYear) {
       setItems([]);
       setLoading(false);
       setError(null);
@@ -103,24 +115,47 @@ export function SearchPage() {
       return;
     }
 
+    if (isComposing) {
+      return;
+    }
+
+    const syncUrlParams = () => {
+      const currentUrlQ = searchParams.get('q') || '';
+      const currentUrlYear = searchParams.get('year') || '';
+      if (trimmedInput !== currentUrlQ || selectedYear !== currentUrlYear) {
+        const nextParams: Record<string, string> = {};
+        if (trimmedInput) nextParams.q = trimmedInput;
+        if (selectedYear) nextParams.year = selectedYear;
+        setSearchParams(nextParams, { replace: true });
+      }
+    };
+
+    const cached = getCachedSearchMovies(trimmedInput, 1, 48, selectedYear || undefined);
+    if (cached) {
+      syncUrlParams();
+      startTransition(() => {
+        setItems(cached.items);
+      });
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
     let cancelled = false;
     const controller = new AbortController();
     setLoading(true);
     setError(null);
 
     const timer = window.setTimeout(() => {
-      const currentUrlQ = searchParams.get('q') || '';
-      const currentUrlYear = searchParams.get('year') || '';
-      if (trimmed !== currentUrlQ || selectedYear !== currentUrlYear) {
-        const nextParams: Record<string, string> = {};
-        if (trimmed) nextParams.q = trimmed;
-        if (selectedYear) nextParams.year = selectedYear;
-        setSearchParams(nextParams, { replace: true });
-      }
+      syncUrlParams();
 
-      searchMovies(trimmed, 1, 48, controller.signal, selectedYear || undefined)
+      searchMovies(trimmedInput, 1, 48, controller.signal, selectedYear || undefined)
         .then((res) => {
-          if (!cancelled) setItems(res.items);
+          if (!cancelled) {
+            startTransition(() => {
+              setItems(res.items);
+            });
+          }
         })
         .catch((err) => {
           if (cancelled || (err instanceof DOMException && err.name === 'AbortError')) {
@@ -131,7 +166,7 @@ export function SearchPage() {
         .finally(() => {
           if (!cancelled) setLoading(false);
         });
-    }, 300);
+    }, 260);
 
     return () => {
       cancelled = true;
@@ -139,7 +174,7 @@ export function SearchPage() {
       controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [input, selectedYear, t.search.searchError, retryNonce]);
+  }, [trimmedInput, selectedYear, isComposing, t.search.searchError, retryNonce]);
 
   const applyQuickKeyword = (kw: string, saveToRecent = true) => {
     setInput(kw);
@@ -177,13 +212,11 @@ export function SearchPage() {
   };
 
   const activeQueryLabel = [
-    input.trim() ? `"${input.trim()}"` : '',
+    trimmedInput ? `"${trimmedInput}"` : '',
     selectedYear ? `${t.search.yearPrefix} ${selectedYear}` : '',
   ]
     .filter(Boolean)
     .join(' • ');
-
-  const hasQueryOrYear = Boolean(input.trim() || selectedYear);
 
   return (
     <main className="mx-auto min-h-screen max-w-[1600px] px-4 pt-[calc(5rem+env(safe-area-inset-top))] sm:pt-24 pb-24 md:pb-12 sm:px-8 lg:px-12">
@@ -205,6 +238,11 @@ export function SearchPage() {
               autoCapitalize="none"
               spellCheck={false}
               value={input}
+              onCompositionStart={() => setIsComposing(true)}
+              onCompositionEnd={(e) => {
+                setIsComposing(false);
+                setInput(e.currentTarget.value);
+              }}
               onChange={(e) => setInput(e.target.value)}
               placeholder={t.search.searchPlaceholder}
               className="h-11 sm:h-12 w-full appearance-none [-webkit-appearance:none] rounded-xl border border-white/15 bg-[#11131A] pl-10 sm:pl-11 pr-9 text-base text-white placeholder-neutral-500 outline-none focus:border-white/40 [&::-webkit-search-cancel-button]:appearance-none"

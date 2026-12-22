@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Clock, Play, RotateCcw, Search, TrendingUp, X } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useMovieModal } from '../context/ModalContext';
-import { fetchMovieList, MOVIE_YEARS, searchMovies } from '../services/kkphim';
+import { fetchMovieList, getCachedSearchMovies, MOVIE_YEARS, searchMovies } from '../services/kkphim';
 import type { MovieItem } from '../types/movie';
 import { getBackdropUrl, getPosterUrl } from '../utils/format';
 import {
@@ -48,6 +48,8 @@ export function NavbarSearch() {
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const queryRef = useRef(query);
+  queryRef.current = query;
   const trendingLoadedRef = useRef(false);
   const ignoreSlashUntilRef = useRef(0);
   const listTouchStartYRef = useRef<number | null>(null);
@@ -88,14 +90,14 @@ export function NavbarSearch() {
         setDropdownOpen(false);
         setActiveIdx(-1);
         dismissKeyboard();
-        if (window.innerWidth < 640 || !query.trim()) {
+        if (window.innerWidth < 640 || !queryRef.current.trim()) {
           setSearchOpen(false);
         }
       }
     };
     document.addEventListener('pointerdown', onPointerDown);
     return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [query, dismissKeyboard]);
+  }, [dismissKeyboard]);
 
   useEffect(() => {
     if (!searchOpen || !dropdownOpen) {
@@ -103,24 +105,34 @@ export function NavbarSearch() {
       return;
     }
 
-    const updateHeight = () => {
+    let rafId = 0;
+    const applyHeight = () => {
+      rafId = 0;
       if (window.innerWidth >= 640) {
-        setMobileDropdownMaxH(null);
+        setMobileDropdownMaxH((prev) => (prev === null ? prev : null));
         return;
       }
       const vvHeight = window.visualViewport?.height ?? window.innerHeight;
-      setMobileDropdownMaxH(Math.max(180, Math.floor(vvHeight - 92)));
+      const next = Math.max(180, Math.floor(vvHeight - 92));
+      setMobileDropdownMaxH((prev) => (prev === next ? prev : next));
     };
 
-    updateHeight();
+    const scheduleUpdate = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(applyHeight);
+      }
+    };
+
+    applyHeight();
     const vv = window.visualViewport;
-    vv?.addEventListener('resize', updateHeight);
-    vv?.addEventListener('scroll', updateHeight);
-    window.addEventListener('resize', updateHeight);
+    vv?.addEventListener('resize', scheduleUpdate);
+    vv?.addEventListener('scroll', scheduleUpdate);
+    window.addEventListener('resize', scheduleUpdate);
     return () => {
-      vv?.removeEventListener('resize', updateHeight);
-      vv?.removeEventListener('scroll', updateHeight);
-      window.removeEventListener('resize', updateHeight);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      vv?.removeEventListener('resize', scheduleUpdate);
+      vv?.removeEventListener('scroll', scheduleUpdate);
+      window.removeEventListener('resize', scheduleUpdate);
     };
   }, [searchOpen, dropdownOpen]);
 
@@ -206,6 +218,14 @@ export function NavbarSearch() {
       return;
     }
 
+    const cached = getCachedSearchMovies(trimmedQuery, 1, 8);
+    if (cached) {
+      setSuggestions((cached.items ?? []).slice(0, 6));
+      setLoadingSuggestions(false);
+      setSuggestionError(false);
+      return;
+    }
+
     let cancelled = false;
     const controller = new AbortController();
     setLoadingSuggestions(true);
@@ -231,7 +251,7 @@ export function NavbarSearch() {
             setLoadingSuggestions(false);
           }
         });
-    }, 320);
+    }, 240);
 
     return () => {
       cancelled = true;
@@ -340,7 +360,7 @@ export function NavbarSearch() {
               closeSearch();
             }}
             onClick={closeSearch}
-            className="fixed inset-0 z-[39] bg-black/65 backdrop-blur-xs sm:hidden"
+            className="fixed inset-0 z-[39] bg-black/75 sm:hidden"
           />,
           document.body
         )}
@@ -349,13 +369,13 @@ export function NavbarSearch() {
         <div
           className={
             searchOpen
-              ? 'fixed inset-x-0 top-0 z-50 flex min-h-[calc(4rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] items-center gap-2 border-b border-white/10 bg-[#090A0F]/98 px-3 backdrop-blur-xl sm:static sm:inset-auto sm:z-auto sm:min-h-0 sm:h-auto sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none'
+              ? 'fixed inset-x-0 top-0 z-50 flex min-h-[calc(4rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] items-center gap-2 border-b border-white/10 bg-[#090A0F] px-3 sm:static sm:inset-auto sm:z-auto sm:min-h-0 sm:h-auto sm:border-0 sm:bg-transparent sm:p-0'
               : 'flex items-center'
           }
         >
           <form
             onSubmit={handleFormSubmit}
-            className={`flex items-center overflow-hidden rounded-lg transition-all duration-200 ${
+            className={`flex items-center overflow-hidden rounded-lg transition-[width,border-color,background-color] duration-150 ${
               searchOpen
                 ? 'flex-1 sm:flex-none sm:w-56 md:w-64 lg:w-60 xl:w-72 2xl:w-80 border border-white/25 bg-[#12151E]/95 px-2.5 py-1.5 shadow-xl'
                 : 'w-9 border border-transparent bg-transparent'
@@ -415,6 +435,13 @@ export function NavbarSearch() {
               }`}
             />
 
+            {searchOpen && loadingSuggestions && (
+              <span
+                aria-hidden="true"
+                className="ml-1 h-3.5 w-3.5 shrink-0 rounded-full border-2 border-white/25 border-t-white animate-spin"
+              />
+            )}
+
             {searchOpen && query && (
               <button
                 type="button"
@@ -448,7 +475,7 @@ export function NavbarSearch() {
             role="listbox"
             aria-label={t.search.listboxAria}
             style={mobileDropdownMaxH ? { maxHeight: `${mobileDropdownMaxH}px` } : undefined}
-            className="fixed inset-x-2.5 top-[calc(4.5rem+env(safe-area-inset-top))] z-50 flex max-h-[calc(100dvh-5.25rem-env(safe-area-inset-top))] flex-col overflow-hidden rounded-xl border border-white/12 bg-[#12151E]/98 shadow-[0_24px_60px_rgba(0,0,0,0.9)] backdrop-blur-xl animate-fadeIn sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[min(calc(100vw-6rem),420px)] lg:w-[420px] sm:max-h-[min(78vh,600px)]"
+            className="fixed inset-x-2.5 top-[calc(4.5rem+env(safe-area-inset-top))] z-50 flex max-h-[calc(100dvh-5.25rem-env(safe-area-inset-top))] flex-col overflow-hidden rounded-xl border border-white/12 bg-[#12151E] shadow-[0_24px_60px_rgba(0,0,0,0.9)] animate-fadeIn sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[min(calc(100vw-6rem),420px)] lg:w-[420px] sm:max-h-[min(78vh,600px)]"
           >
             {!trimmedQuery ? (
               <div
@@ -669,7 +696,7 @@ export function NavbarSearch() {
                         {t.search.minCharsHint}
                       </div>
                     )
-                  ) : loadingSuggestions ? (
+                  ) : loadingSuggestions && suggestions.length === 0 ? (
                     <div className="space-y-2 p-1">
                       {Array.from({ length: 4 }).map((_, i) => (
                         <div key={i} className="flex items-center gap-2.5 sm:gap-3 p-1">
@@ -693,13 +720,17 @@ export function NavbarSearch() {
                         <span>{t.search.retry}</span>
                       </button>
                     </div>
-                  ) : suggestions.length === 0 ? (
+                  ) : !loadingSuggestions && suggestions.length === 0 ? (
                     <div className="py-8 text-center text-xs text-neutral-400">
                       {t.search.emptyQuickSuggestions}{' '}
                       <span className="font-semibold text-white">"{trimmedQuery}"</span>.
                     </div>
                   ) : (
-                    <div className="space-y-1">
+                    <div
+                      className={`space-y-1 transition-opacity duration-150 ${
+                        loadingSuggestions ? 'opacity-60' : 'opacity-100'
+                      }`}
+                    >
                       {suggestions.map((movie, idx) => {
                         const thumb = getPosterUrl(movie) || getBackdropUrl(movie);
                         const highlighted = idx === activeIdx;

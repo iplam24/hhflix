@@ -30,11 +30,56 @@ import {
 } from '../services/liveStats';
 import { fetchDonghuaList, fetchMovieDetail } from '../services/kkphim';
 import { extractEpisodeNumber } from '../utils/episode';
-import { pickPreferredServerIndex, saveServerPref } from '../utils/serverPreference';
+import {
+  extractServerPref,
+  pickPreferredServerIndex,
+  saveServerPref,
+  type AudioPref,
+} from '../utils/serverPreference';
 import type { EpisodeServer, MovieDetail, MovieItem } from '../types/movie';
 import { formatTime, getBackdropUrl } from '../utils/format';
 
 const recentViewMap = new Map<string, number>();
+
+const AUDIO_LABELS: Record<AudioPref, string> = {
+  vietsub: 'Vietsub',
+  'thuyet-minh': 'Thuyết Minh',
+  'long-tieng': 'Lồng Tiếng',
+};
+const AUDIO_ORDER: AudioPref[] = ['vietsub', 'thuyet-minh', 'long-tieng'];
+
+interface ParsedServerChip {
+  idx: number;
+  srv: EpisodeServer;
+  audio: AudioPref;
+  is4k: boolean;
+  isHls: boolean;
+  label: string;
+}
+
+function parseServerChip(serverName: string): Omit<ParsedServerChip, 'idx' | 'srv'> {
+  const raw = String(serverName || '').trim();
+  const audio = extractServerPref(raw).audio;
+  const is4k = /\b4k\b|2160p/i.test(raw);
+  const isHls = /\bhls\b/i.test(raw);
+  let label = raw
+    .replace(/\(embed\)/gi, '')
+    .replace(/\(không\s*qc\s*•?\s*hls\)/gi, '')
+    .replace(/\(hls\)/gi, '')
+    .replace(/hhpanda/gi, '')
+    .replace(/\b(vietsub|thuyết\s*minh|thuyet\s*minh|lồng\s*tiếng|long\s*tieng)\b/gi, '');
+  if (is4k) {
+    label = label.replace(/\b(4k|2160p)\b/gi, '');
+  }
+  label = label
+    .replace(/[•\-–|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!label) {
+    label = is4k ? 'Ultra' : 'VIP';
+  }
+  return { audio, is4k, isHls, label };
+}
 
 export function WatchPage() {
   const { slug, epSlug } = useParams<{ slug: string; epSlug?: string }>();
@@ -128,6 +173,32 @@ export function WatchPage() {
 
   const activeServer = servers[activeServerIndex];
   const episodeList = activeServer?.server_data ?? [];
+
+  const audioGroups = useMemo(() => {
+    const bucket = new Map<AudioPref, ParsedServerChip[]>();
+    servers.forEach((srv, idx) => {
+      const parsed = parseServerChip(srv.server_name);
+      const list = bucket.get(parsed.audio) ?? [];
+      list.push({ idx, srv, ...parsed });
+      bucket.set(parsed.audio, list);
+    });
+    return AUDIO_ORDER.filter((audio) => (bucket.get(audio)?.length ?? 0) > 0).map((audio) => ({
+      audio,
+      label: AUDIO_LABELS[audio],
+      items: bucket.get(audio)!,
+    }));
+  }, [servers]);
+
+  const activeAudio: AudioPref = useMemo(() => {
+    if (activeServer) {
+      return extractServerPref(activeServer.server_name).audio;
+    }
+    return audioGroups[0]?.audio ?? 'vietsub';
+  }, [activeServer, audioGroups]);
+
+  const visibleServers = useMemo(() => {
+    return audioGroups.find((g) => g.audio === activeAudio)?.items ?? audioGroups[0]?.items ?? [];
+  }, [audioGroups, activeAudio]);
 
   const currentEpIndex = useMemo(() => {
     if (episodeList.length === 0) return -1;
@@ -244,6 +315,20 @@ export function WatchPage() {
       }
     },
     [servers, currentEpisode, slug, navigate, goToEpisode, searchParams, setSearchParams]
+  );
+
+  const handleSelectAudio = useCallback(
+    (targetAudio: AudioPref) => {
+      const group = audioGroups.find((g) => g.audio === targetAudio);
+      if (!group || group.items.length === 0) return;
+      const currentIs4k = activeServer ? /\b4k\b|2160p/i.test(activeServer.server_name) : false;
+      const target =
+        (currentIs4k ? group.items.find((it) => it.is4k) : undefined) ?? group.items[0];
+      if (target && target.idx !== activeServerIndex) {
+        handleSwitchServer(target.idx);
+      }
+    },
+    [audioGroups, activeServer, activeServerIndex, handleSwitchServer]
   );
 
   const handleProgress = useCallback(
@@ -379,6 +464,17 @@ export function WatchPage() {
   }
 
   const saved = isInMyList(movie.slug);
+  const currentEpNum = extractEpisodeNumber(currentEpisode?.slug || currentEpisode?.name);
+  const movieEpCurrentNum = extractEpisodeNumber(movie.episode_current);
+  const episodeStatusBadge = movie.episode_current
+    ? movieEpCurrentNum === 0 || movieEpCurrentNum >= currentEpNum
+      ? `(${movie.episode_current})`
+      : episodeList.length > 1
+        ? `(${episodeList.length} ${lang === 'en' ? 'eps' : 'tập'})`
+        : ''
+    : episodeList.length > 1
+      ? `(${episodeList.length} ${lang === 'en' ? 'eps' : 'tập'})`
+      : '';
 
   return (
     <main className="min-h-screen bg-[#090A0F] pt-[calc(4.5rem+env(safe-area-inset-top))] sm:pt-20 pb-24 md:pb-12">
@@ -577,75 +673,115 @@ export function WatchPage() {
           </Link>
         </div>
 
-        {/* Server Switcher Bar directly under video player */}
-        {servers.length > 0 && (
-          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-white/10 bg-[#11131A] px-3.5 py-2.5 sm:px-4 sm:py-3">
-            <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-neutral-300 shrink-0">
-              <Server className="h-3.5 w-3.5 text-sky-400 shrink-0" />
-              <span>{t.watch.switchServer}:</span>
+        {/* Unified Server Switcher & Prev/Next Bar */}
+        <div className="mt-3 rounded-xl border border-white/10 bg-[#11131A] divide-y divide-white/[0.07]">
+          {servers.length > 0 && (
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between px-3.5 py-2.5 sm:px-4">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-neutral-300">
+                  <Server className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+                  <span>{t.watch.switchServer}</span>
+                </span>
+
+                {audioGroups.length > 1 ? (
+                  <div className="inline-flex items-center rounded-lg border border-white/10 bg-[#090A0F]/80 p-0.5">
+                    {audioGroups.map((group) => {
+                      const active = group.audio === activeAudio;
+                      return (
+                        <button
+                          key={group.audio}
+                          type="button"
+                          onClick={() => handleSelectAudio(group.audio)}
+                          className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-white/15 text-white shadow-sm'
+                              : 'text-neutral-400 hover:text-neutral-200'
+                          }`}
+                        >
+                          {group.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : audioGroups.length === 1 ? (
+                  <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[11px] font-medium text-neutral-300">
+                    {audioGroups[0].label}
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-1.5 pb-0.5 sm:pb-0">
+                {visibleServers.map(({ idx, is4k, isHls, label, srv }) => {
+                  const active = idx === activeServerIndex;
+                  return (
+                    <button
+                      key={`${srv.server_name}-${idx}`}
+                      type="button"
+                      onClick={() => handleSwitchServer(idx)}
+                      title={srv.server_name}
+                      className={`shrink-0 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-white text-black font-bold shadow'
+                          : is4k
+                            ? 'border border-amber-400/35 bg-amber-400/10 text-amber-200 hover:bg-amber-400/20 hover:text-white'
+                            : 'bg-white/[0.06] text-neutral-300 hover:bg-white/15 hover:text-white'
+                      }`}
+                    >
+                      {is4k && (
+                        <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold leading-none tracking-wide text-black">
+                          4K
+                        </span>
+                      )}
+                      <span>{label}</span>
+                      {isHls && (
+                        <span
+                          className={`rounded px-1 py-0.5 text-[9px] font-bold leading-none uppercase ${
+                            active
+                              ? 'bg-emerald-600/20 text-emerald-800'
+                              : 'bg-emerald-500/15 text-emerald-300'
+                          }`}
+                        >
+                          HLS
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-2 pb-0.5 sm:pb-0">
-              {servers.map((srv, idx) => {
-                const active = idx === activeServerIndex;
-                const is4k = /\b4k\b|2160p/i.test(srv.server_name);
-                return (
-                  <button
-                    key={`${srv.server_name}-${idx}`}
-                    type="button"
-                    onClick={() => handleSwitchServer(idx)}
-                    className={`shrink-0 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-white text-black font-bold shadow'
-                        : is4k
-                          ? 'border border-amber-400/35 bg-amber-400/10 text-amber-200 hover:bg-amber-400/20 hover:text-white'
-                          : 'bg-white/[0.06] text-neutral-300 hover:bg-white/15 hover:text-white'
-                    }`}
-                  >
-                    {is4k && (
-                      <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold leading-none tracking-wide text-black">
-                        4K
-                      </span>
-                    )}
-                    <span>{srv.server_name}</span>
-                  </button>
-                );
-              })}
+          )}
+
+          {/* Prev / Next row */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 sm:px-4">
+            <div className="text-xs sm:text-sm text-neutral-300">
+              {t.watch.nowPlaying}{' '}
+              <strong className="text-white">{currentEpisode?.name || 'N/A'}</strong>
+              {episodeStatusBadge && (
+                <span className="ml-2 text-neutral-400">{episodeStatusBadge}</span>
+              )}
             </div>
-          </div>
-        )}
 
-        {/* Prev / Next bar */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#11131A] px-4 py-3">
-          <div className="text-xs sm:text-sm text-neutral-300">
-            {t.watch.nowPlaying}{' '}
-            <strong className="text-white">
-              {currentEpisode?.name || 'N/A'}
-            </strong>
-            {movie.episode_current && (
-              <span className="ml-2 text-neutral-400">({movie.episode_current})</span>
-            )}
-          </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={!prevEpisode}
+                onClick={() => prevEpisode && goToEpisode(prevEpisode.slug)}
+                className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-3 py-1.5 text-xs sm:text-sm font-semibold text-white disabled:opacity-35 hover:bg-white/20 cursor-pointer disabled:cursor-not-allowed"
+              >
+                <ChevronLeft className="h-4 w-4" />
+                <span>{t.watch.prevEp}</span>
+              </button>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={!prevEpisode}
-              onClick={() => prevEpisode && goToEpisode(prevEpisode.slug)}
-              className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-3 py-1.5 text-xs sm:text-sm font-semibold text-white disabled:opacity-35 hover:bg-white/20 cursor-pointer disabled:cursor-not-allowed"
-            >
-              <ChevronLeft className="h-4 w-4" />
-              <span>{t.watch.prevEp}</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={!nextEpisode}
-              onClick={() => nextEpisode && goToEpisode(nextEpisode.slug)}
-              className="inline-flex items-center gap-1 rounded-lg bg-white px-3.5 py-1.5 text-xs sm:text-sm font-bold text-black disabled:opacity-35 hover:bg-neutral-200 cursor-pointer disabled:cursor-not-allowed"
-            >
-              <span>{t.watch.nextEp}</span>
-              <ChevronRight className="h-4 w-4" />
-            </button>
+              <button
+                type="button"
+                disabled={!nextEpisode}
+                onClick={() => nextEpisode && goToEpisode(nextEpisode.slug)}
+                className="inline-flex items-center gap-1 rounded-lg bg-white px-3.5 py-1.5 text-xs sm:text-sm font-bold text-black disabled:opacity-35 hover:bg-neutral-200 cursor-pointer disabled:cursor-not-allowed"
+              >
+                <span>{t.watch.nextEp}</span>
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
 
