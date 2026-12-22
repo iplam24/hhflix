@@ -1729,7 +1729,7 @@ async function handleFrameProxy(request, parsedUrl, clientIp, env) {
         SF_EMBED_HOSTS.has(parsedTarget.hostname.toLowerCase()) &&
         parsedTarget.pathname.startsWith('/embed/')
       ) {
-        const html = await fetchSfEmbedHtml(parsedTarget);
+        const html = await fetchSfEmbedHtml(parsedTarget, request.headers.get('user-agent') || '');
         if (!html) return new Response(null, { status: 502 });
         return new Response(html, { status: 200, headers: htmlHeaders });
       }
@@ -1794,13 +1794,13 @@ async function handleHhpandaEmbedRedirect(request, parsedUrl, clientIp, env) {
   });
 }
 
-async function fetchSfEmbedHtml(targetUrl) {
+async function fetchSfEmbedHtml(targetUrl, userAgent = '') {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 9000);
   try {
     const res = await fetch(targetUrl.toString(), {
       headers: {
-        'User-Agent': BROWSER_USER_AGENT,
+        'User-Agent': String(userAgent || '').trim() || BROWSER_USER_AGENT,
         Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8',
         Referer: `${targetUrl.origin}/`,
@@ -1849,10 +1849,11 @@ async function handleSfProxy(request, parsedUrl, clientIp) {
   }
 
   const isEmbedHost = SF_EMBED_HOSTS.has(host);
+  const clientUa = request.headers.get('user-agent') || '';
   const headers = {
     Accept: request.headers.get('accept') || '*/*',
     'Accept-Language': request.headers.get('accept-language') || 'vi-VN,vi;q=0.9,en;q=0.8',
-    'User-Agent': BROWSER_USER_AGENT,
+    'User-Agent': String(clientUa).trim() || BROWSER_USER_AGENT,
     Referer: isEmbedHost ? `https://${host}/` : 'https://streamfree.vip/',
   };
   if (!isEmbedHost) {
