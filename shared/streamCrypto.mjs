@@ -373,3 +373,128 @@ export function buildHlsFrameHtml(proxyM3u8Url) {
 </body>
 </html>`;
 }
+
+export const SF_EMBED_HOSTS = new Set(['streamfree.vip', 'streamfreevip.vip']);
+const SF_PROXY_PREFIX = '/api/v1/sf/';
+
+const SF_EMBED_SHIM = `<script>
+(function(){
+  var PREFIX = ${JSON.stringify(SF_PROXY_PREFIX)};
+  var HOSTS = ['streamfree.vip', 'streamfreevip.vip'];
+  var LOCAL_PREFIXES = ['/public/', '/hls/', '/heatmap', '/reportaproblem', '/devtool'];
+  function toProxy(abs){
+    var host = abs.hostname.toLowerCase();
+    if (HOSTS.indexOf(host) === -1) host = (window.__SF_HOST__ || 'streamfree.vip').toLowerCase();
+    return PREFIX + host + '/' + abs.pathname.replace(/^\\/+/, '') + abs.search;
+  }
+  window.__sfMapUrl = function(u){
+    try {
+      var abs = new URL(String(u), location.href);
+      if (HOSTS.indexOf(abs.hostname.toLowerCase()) !== -1) return toProxy(abs);
+      if (abs.origin === location.origin && LOCAL_PREFIXES.some(function(p){ return abs.pathname === p || abs.pathname.indexOf(p) === 0; })) {
+        return toProxy(abs);
+      }
+    } catch(e){}
+    return u;
+  };
+  var mapUrl = window.__sfMapUrl;
+  var ofetch = window.fetch;
+  window.fetch = function(input, init){
+    try {
+      if (typeof input === 'string' || (typeof URL !== 'undefined' && input instanceof URL)) {
+        return ofetch.call(this, mapUrl(input), init);
+      }
+      if (typeof Request !== 'undefined' && input instanceof Request) {
+        var mapped = mapUrl(input.url);
+        if (mapped !== input.url) return ofetch.call(this, new Request(mapped, input), init);
+      }
+    } catch(e){}
+    return ofetch.apply(this, arguments);
+  };
+  var xopen = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function(method, url){
+    try { arguments[1] = mapUrl(url); } catch(e){}
+    return xopen.apply(this, arguments);
+  };
+})();
+</script>`;
+
+const SF_APP_WRAP_HEAD = `(function(){
+  var __realGlobal = window;
+  var __host = (window.__SF_HOST__ || 'streamfree.vip').toLowerCase();
+  var __path = window.__SF_PATH__ || '/embed/v/x';
+  var __origin = 'https://' + __host;
+  var __loc = {
+    hostname: __host, host: __host, origin: __origin,
+    protocol: 'https:', pathname: __path, href: __origin + __path,
+    search: '', hash: '',
+    replace: function(u){ try { location.replace(u); } catch(e){} },
+    reload: function(){ try { location.reload(); } catch(e){} },
+    assign: function(u){ try { location.assign(u); } catch(e){} },
+    toString: function(){ return __origin + __path; }
+  };
+  var __wrapCache = new WeakMap();
+  function __wrapFn(fn, thisTarget){
+    if (typeof fn !== 'function') return fn;
+    var hit = __wrapCache.get(fn);
+    if (hit) return hit;
+    var w = new Proxy(fn, {
+      apply: function(target, thisArg, args){ return Reflect.apply(target, thisTarget, args); },
+      construct: function(target, args, newTarget){ return Reflect.construct(target, args, newTarget === w ? target : newTarget); }
+    });
+    __wrapCache.set(fn, w);
+    return w;
+  }
+  var __proxy;
+  var __docProxy;
+  __proxy = new Proxy(__realGlobal, {
+    get: function(t, p){
+      if (p === 'location') return __loc;
+      if (p === 'window' || p === 'self' || p === 'globalThis' || p === 'frames' || p === 'parent') return __proxy;
+      if (p === 'document') return __docProxy;
+      var d = Object.getOwnPropertyDescriptor(t, p);
+      if (d && d.configurable === false && 'value' in d && d.writable === false) return d.value;
+      var v = t[p];
+      if (typeof v === 'function') return __wrapFn(v, t);
+      return v;
+    },
+    set: function(t, p, v){ t[p] = v; return true; },
+    has: function(t, p){ return p in t; }
+  });
+  __docProxy = new Proxy(__realGlobal.document, {
+    get: function(t, p){
+      if (p === 'defaultView') return __proxy;
+      var d = Object.getOwnPropertyDescriptor(t, p);
+      if (d && d.configurable === false && 'value' in d && d.writable === false) return d.value;
+      var v = t[p];
+      if (typeof v === 'function') return __wrapFn(v, t);
+      return v;
+    },
+    set: function(t, p, v){ t[p] = v; return true; },
+    has: function(t, p){ return p in t; }
+  });
+  (function(window, globalThis, document){
+`;
+const SF_APP_WRAP_TAIL = `
+  })(__proxy, __proxy, __docProxy);
+})();`;
+
+export function buildSfEmbedHtml(rawHtml, { host, path }) {
+  const safeHost = SF_EMBED_HOSTS.has(String(host || '').toLowerCase())
+    ? String(host).toLowerCase()
+    : 'streamfree.vip';
+  const safePath = typeof path === 'string' && path.startsWith('/') ? path : '/embed/v/x';
+  let html = String(rawHtml || '');
+  const boot = `<script>window.__REMOTE_DEBUG_ENABLED__=true;window.__SF_HOST__=${JSON.stringify(safeHost)};window.__SF_PATH__=${JSON.stringify(safePath)};</script>`;
+  const inject = boot + SF_EMBED_SHIM;
+  html = html.replace(/<head[^>]*>/i, (m) => m + inject);
+  html = html.replace(
+    /(src|href)="(\/public\/[^"]+)"/g,
+    (m, attr, p) => `${attr}="${SF_PROXY_PREFIX}${safeHost}${p}"`
+  );
+  return html;
+}
+
+export function wrapSfAppBundle(jsText) {
+  return SF_APP_WRAP_HEAD + String(jsText || '') + SF_APP_WRAP_TAIL;
+}

@@ -18,12 +18,15 @@ import {
 } from './hhpanda.mjs';
 import {
   DEFAULT_STREAM_SECRET,
+  SF_EMBED_HOSTS,
   buildFrameWrapperHtml,
   buildHlsFrameHtml,
+  buildSfEmbedHtml,
   isSafeUpstreamUrl,
   rewriteHlsManifest,
   signStreamToken,
   verifyStreamToken,
+  wrapSfAppBundle,
 } from './streamCrypto.mjs';
 import {
   BROWSER_USER_AGENT,
@@ -1718,6 +1721,20 @@ async function handleFrameProxy(request, parsedUrl, clientIp, env) {
         headers: htmlHeaders,
       });
     }
+    try {
+      const parsedTarget = new URL(targetUrl);
+      if (
+        parsedTarget.protocol === 'https:' &&
+        SF_EMBED_HOSTS.has(parsedTarget.hostname.toLowerCase()) &&
+        parsedTarget.pathname.startsWith('/embed/')
+      ) {
+        const html = await fetchSfEmbedHtml(parsedTarget);
+        if (!html) return new Response(null, { status: 502 });
+        return new Response(html, { status: 200, headers: htmlHeaders });
+      }
+    } catch {
+      // Fall through to the generic wrapper
+    }
     return new Response(buildFrameWrapperHtml(targetUrl), {
       status: 200,
       headers: htmlHeaders,
@@ -1773,6 +1790,118 @@ async function handleHhpandaEmbedRedirect(request, parsedUrl, clientIp, env) {
       Location: `/api/v1/frame?t=${signed}`,
       'Cache-Control': 'no-store',
     },
+  });
+}
+
+async function fetchSfEmbedHtml(targetUrl) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 9000);
+  try {
+    const res = await fetch(targetUrl.toString(), {
+      headers: {
+        'User-Agent': BROWSER_USER_AGENT,
+        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8',
+        Referer: `${targetUrl.origin}/`,
+      },
+      redirect: 'follow',
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+    return buildSfEmbedHtml(html, {
+      host: targetUrl.hostname.toLowerCase(),
+      path: targetUrl.pathname,
+    });
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+async function handleSfProxy(request, parsedUrl, clientIp) {
+  if (!checkSameOriginMediaRequest(request, parsedUrl)) {
+    return new Response(null, { status: 403 });
+  }
+  if (!checkRateLimit(clientIp, streamRateMap, STREAM_RATE_MAX_REQ)) {
+    return new Response(null, { status: 429 });
+  }
+
+  const cleanPath = parsedUrl.pathname.replace(/^\/api\/v1\/sf\//, '');
+  const slash = cleanPath.indexOf('/');
+  if (slash <= 0) return new Response(null, { status: 400 });
+  const host = cleanPath.slice(0, slash).toLowerCase();
+  const rest = cleanPath.slice(slash + 1);
+  if (!SF_EMBED_HOSTS.has(host) || !rest) {
+    return new Response(null, { status: 404 });
+  }
+
+  const method = request.method === 'POST' ? 'POST' : 'GET';
+  let body;
+  if (method === 'POST') {
+    const buf = await request.arrayBuffer();
+    if (buf.byteLength > 64 * 1024) {
+      return new Response(null, { status: 413 });
+    }
+    body = buf;
+  }
+
+  const headers = {
+    Accept: request.headers.get('accept') || '*/*',
+    'Accept-Language': request.headers.get('accept-language') || 'vi-VN,vi;q=0.9,en;q=0.8',
+    'User-Agent': BROWSER_USER_AGENT,
+    Referer: `https://${host}/`,
+  };
+  const range = request.headers.get('range');
+  if (range) headers.Range = range;
+  const contentType = request.headers.get('content-type');
+  if (contentType) headers['Content-Type'] = contentType;
+
+  const target = `https://${host}/${rest}${parsedUrl.search}`;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  let upstream;
+  try {
+    upstream = await fetch(target, {
+      method,
+      headers,
+      body,
+      redirect: 'follow',
+      signal: controller.signal,
+    });
+  } catch {
+    return new Response(null, { status: 502 });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+
+  const ct = upstream.headers.get('content-type') || 'application/octet-stream';
+  const isAppBundle = /^public\/static\/app\.[0-9a-f]+\.js$/i.test(rest) && method === 'GET';
+  if (isAppBundle && upstream.ok) {
+    const text = await upstream.text();
+    return new Response(wrapSfAppBundle(text), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/javascript; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+
+  const outHeaders = new Headers({
+    'Content-Type': ct,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  for (const h of ['content-range', 'accept-ranges']) {
+    const val = upstream.headers.get(h);
+    if (val) outHeaders.set(h, val);
+  }
+  return new Response(upstream.body, {
+    status: upstream.status,
+    headers: outHeaders,
   });
 }
 
@@ -1852,7 +1981,7 @@ async function resolveCurrentUser(request, tracker) {
 export async function handleWebApiRequest(request, clientIp = 'local', ctx = null, env = null) {
   const parsedUrl = new URL(request.url);
   const cleanPath = parsedUrl.pathname.replace(/^\/api\/v1/, '') || '/';
-  const isPostAllowed = POST_ALLOWED_ROUTES.has(cleanPath);
+  const isPostAllowed = POST_ALLOWED_ROUTES.has(cleanPath) || cleanPath.startsWith('/sf/');
 
   if (request.method !== 'GET' && !(request.method === 'POST' && isPostAllowed)) {
     return jsonResponse(405, { error: 'Method Not Allowed' });
@@ -1872,6 +2001,10 @@ export async function handleWebApiRequest(request, clientIp = 'local', ctx = nul
 
   if (cleanPath === '/embed') {
     return handleHhpandaEmbedRedirect(request, parsedUrl, clientIp, env);
+  }
+
+  if (cleanPath.startsWith('/sf/')) {
+    return handleSfProxy(request, parsedUrl, clientIp);
   }
 
   if (!isAuthorizedClient(request)) {
