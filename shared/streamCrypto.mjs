@@ -380,7 +380,7 @@ export function isSfProxyHost(hostname) {
   const host = String(hostname || '').toLowerCase();
   if (!host) return false;
   if (SF_EMBED_HOSTS.has(host)) return true;
-  return host.includes('donghuavip');
+  return host.includes('donghuavip') || host.includes('tiktokcdn');
 }
 
 const SF_PROXY_PREFIX = '/api/v1/sf/';
@@ -392,7 +392,7 @@ const SF_EMBED_SHIM = `<script>
   var LOCAL_PREFIXES = ['/public/', '/hls/', '/heatmap', '/reportaproblem', '/devtool'];
   function isProxyHost(host){
     if (HOSTS.indexOf(host) !== -1) return true;
-    return host.indexOf('donghuavip') !== -1;
+    return host.indexOf('donghuavip') !== -1 || host.indexOf('tiktokcdn') !== -1;
   }
   function toProxy(abs, useRealHost){
     var host = useRealHost ? abs.hostname.toLowerCase() : (window.__SF_HOST__ || 'streamfree.vip').toLowerCase();
@@ -570,19 +570,51 @@ const SF_UI_SHIM = `<style>
   } catch(e) {}
 })();
 </script>`;
-export function buildSfEmbedHtml(rawHtml, { host, path }) {
+const SF_FALLBACK_SHIM = `<script>
+(function(){
+  var fb = window.__SF_FALLBACK__ || '';
+  if (!fb) return;
+  var done = false;
+  function go(){
+    if (done) return;
+    done = true;
+    try { location.replace(fb); } catch(e) { try { window.location.href = fb; } catch(e2){} }
+  }
+  window.addEventListener('error', function(ev){
+    try {
+      var msg = String((ev && ev.message) || '');
+      if (/PNG segment|Authentication failed|License key|Segment URL|Missing or incomplete/i.test(msg)) setTimeout(go, 150);
+    } catch(e){}
+  }, true);
+  window.addEventListener('unhandledrejection', function(ev){
+    try {
+      var msg = String((ev && ev.reason && ev.reason.message) || ev.reason || '');
+      if (/PNG segment|Authentication failed|License key|Segment URL|Missing or incomplete/i.test(msg)) setTimeout(go, 150);
+    } catch(e){}
+  });
+  setInterval(function(){
+    try {
+      var el = document.getElementById('hrm-player');
+      if (el && el.dataset && el.dataset.state === 'error') go();
+    } catch(e){}
+  }, 500);
+})();
+</script>`;
+
+export function buildSfEmbedHtml(rawHtml, { host, path, fallbackUrl = '' }) {
   const safeHost = SF_EMBED_HOSTS.has(String(host || '').toLowerCase())
     ? String(host).toLowerCase()
     : 'streamfree.vip';
   const safePath = typeof path === 'string' && path.startsWith('/') ? path : '/embed/v/x';
+  const safeFallback = typeof fallbackUrl === 'string' && fallbackUrl.startsWith('/api/v1/frame?t=') ? fallbackUrl : '';
   let html = String(rawHtml || '');
-  const boot = `<script>window.__REMOTE_DEBUG_ENABLED__=true;window.__SF_HOST__=${JSON.stringify(safeHost)};window.__SF_PATH__=${JSON.stringify(safePath)};</script>`;
-  const inject = boot + SF_EMBED_SHIM + SF_UI_SHIM;
+  const boot = `<script>window.__REMOTE_DEBUG_ENABLED__=true;window.__SF_HOST__=${JSON.stringify(safeHost)};window.__SF_PATH__=${JSON.stringify(safePath)};window.__SF_FALLBACK__=${JSON.stringify(safeFallback)};</script>`;
+  const inject = boot + SF_EMBED_SHIM + SF_UI_SHIM + SF_FALLBACK_SHIM;
   html = html.replace(/<head[^>]*>/i, (m) => m + inject);
   html = html.replace(
     /(src|href)="(\/public\/[^"]+)"/g,
     (m, attr, p) => {
-      const suffix = /^\/public\/static\/app\.[0-9a-f]+\.js$/i.test(p) ? '?w=2' : '';
+      const suffix = /^\/public\/static\/app\.[0-9a-f]+\.js$/i.test(p) ? '?w=3' : '';
       return `${attr}="${SF_PROXY_PREFIX}${safeHost}${p}${suffix}"`;
     }
   );

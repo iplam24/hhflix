@@ -1729,7 +1729,24 @@ async function handleFrameProxy(request, parsedUrl, clientIp, env) {
         SF_EMBED_HOSTS.has(parsedTarget.hostname.toLowerCase()) &&
         parsedTarget.pathname.startsWith('/embed/')
       ) {
-        const html = await fetchSfEmbedHtml(parsedTarget, request.headers.get('user-agent') || '');
+        let fallbackUrl = '';
+        const curQuality = String(payload.q || 'pro');
+        if (curQuality !== 'pro') {
+          try {
+            const fbToken = await signStreamToken(
+              { k: 'hp', p: payload.p, e: payload.e, s: payload.s, q: 'pro' },
+              streamSecret
+            );
+            fallbackUrl = `/api/v1/frame?t=${fbToken}`;
+          } catch {
+            fallbackUrl = '';
+          }
+        }
+        const html = await fetchSfEmbedHtml(
+          parsedTarget,
+          request.headers.get('user-agent') || '',
+          fallbackUrl
+        );
         if (!html) return new Response(null, { status: 502 });
         return new Response(html, { status: 200, headers: htmlHeaders });
       }
@@ -1794,7 +1811,7 @@ async function handleHhpandaEmbedRedirect(request, parsedUrl, clientIp, env) {
   });
 }
 
-async function fetchSfEmbedHtml(targetUrl, userAgent = '') {
+async function fetchSfEmbedHtml(targetUrl, userAgent = '', fallbackUrl = '') {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 9000);
   try {
@@ -1813,6 +1830,7 @@ async function fetchSfEmbedHtml(targetUrl, userAgent = '') {
     return buildSfEmbedHtml(html, {
       host: targetUrl.hostname.toLowerCase(),
       path: targetUrl.pathname,
+      fallbackUrl,
     });
   } catch {
     return null;
