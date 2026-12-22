@@ -9,12 +9,33 @@ import {
   verifyPassword,
 } from './authCrypto.mjs';
 
+import {
+  HHPANDA_DOMAINS,
+  hhpandaCatalog,
+  hhpandaFindPostIdBySlug,
+  hhpandaMovieById,
+  hhpandaPlay,
+  hhpandaSearch,
+  hhpandaSlugFromPermalink,
+} from './hhpanda.mjs';
+
 const PHIMAPI_BASE = 'https://phimapi.com';
 const PHIMAPI_CDN = 'https://phimimg.com';
 const VSMOV_BASE = 'https://vsmov.com';
 const WIRE_SECRET = 'xp_9f3b7d1a4c8e2f60';
 const ASSET_MASK = 'xp_a5c9e1b3';
-const ALLOWED_IMAGE_HOSTS = new Set(['phimimg.com', 'phimapi.com', 'vsmov.com']);
+const ALLOWED_IMAGE_HOSTS = new Set([
+  'phimimg.com',
+  'phimapi.com',
+  'vsmov.com',
+  ...HHPANDA_DOMAINS.map((base) => {
+    try {
+      return new URL(base).hostname;
+    } catch {
+      return '';
+    }
+  }).filter(Boolean),
+]);
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
@@ -533,6 +554,142 @@ async function searchVsmovItems(keyword, limit = 12, ctx = null) {
   }
 }
 
+function normalizeHhpandaItem(item) {
+  if (!item || typeof item !== 'object' || item.id === undefined) return null;
+  const slug = hhpandaSlugFromPermalink(item.permalink) || `hhpanda-${item.id}`;
+  const categories = Array.isArray(item.categories) ? item.categories : [];
+  const is4k =
+    /\b4k\b/i.test(String(item.quality || '')) ||
+    /\b4k\b/i.test(String(item.episodeLabel || ''));
+  return {
+    _id: `hhpanda_${item.id}`,
+    name: String(item.title || '').trim(),
+    slug,
+    origin_name: String(item.originalTitle || item.title || '').trim(),
+    type: 'series',
+    poster_url: toProxyImageUrl(item.thumb),
+    thumb_url: toProxyImageUrl(item.thumb),
+    episode_current: String(item.lastEpisode || '').trim() || undefined,
+    episode_total: String(item.episodeLabel || '').trim() || undefined,
+    quality: is4k ? '4K' : item.quality ? String(item.quality).trim() : undefined,
+    lang: 'Vietsub',
+    view: Number(item.views) || undefined,
+    category: categories
+      .map((name) => String(name || '').trim())
+      .filter(Boolean)
+      .map((name) => ({ name, slug: normalizeTitleKey(name).replace(/ /g, '-') })),
+    modified: item.modified ? { time: String(item.modified) } : undefined,
+    content: item.content ? stripHtml(item.content) : undefined,
+  };
+}
+
+const HHPANDA_QUALITIES = new Set(['tiktik', 'pro', 'vip4k']);
+
+function buildHhpandaEmbedUrl(postId, epSlug, serverId, qualityId) {
+  const token = encodeAssetToken(`hp|${postId}|${epSlug}|${serverId}|${qualityId}`);
+  return `/api/v1/embed?k=${token}`;
+}
+
+function normalizeHhpandaServers(detail) {
+  const qualities = Array.isArray(detail.qualities) && detail.qualities.length
+    ? detail.qualities
+    : [{ id: 'pro', label: '1080P' }];
+  const orderedQualities = [...qualities].sort(
+    (a, b) =>
+      Number(/\b4k\b/i.test(`${b.id} ${b.label}`)) -
+      Number(/\b4k\b/i.test(`${a.id} ${a.label}`))
+  );
+  const rawServers = Array.isArray(detail.servers) ? detail.servers : [];
+  const servers = [];
+
+  for (const quality of orderedQualities) {
+    const qualityId = String(quality?.id || 'pro');
+    const is4k = /\b4k\b/i.test(`${qualityId} ${quality?.label || ''}`);
+    const qualityPrefix = is4k
+      ? 'HHPanda 4K'
+      : qualityId === 'tiktik'
+        ? 'HHPanda 1080P V1'
+        : 'HHPanda 1080P V2';
+
+    for (const srv of rawServers) {
+      const serverId = Number(srv?.id) || 1;
+      const serverData = (Array.isArray(srv?.episodes) ? srv.episodes : [])
+        .map((ep, idx) => {
+          const epSlug = String(ep?.slug || `tap-${idx + 1}`).trim();
+          const epName = String(ep?.name || '').trim() || `Tập ${idx + 1}`;
+          if (!epSlug) return null;
+          return {
+            name: epName,
+            slug: epSlug,
+            filename: epName,
+            link_embed: buildHhpandaEmbedUrl(detail.id, epSlug, serverId, qualityId),
+            link_m3u8: '',
+          };
+        })
+        .filter(Boolean);
+
+      if (serverData.length === 0) continue;
+      servers.push({
+        server_name: `${qualityPrefix} • ${formatAudioLabel(srv?.name || '')} (Embed)`,
+        server_data: serverData,
+      });
+    }
+  }
+
+  return servers;
+}
+
+async function fetchHhpandaDetailRawById(postId) {
+  try {
+    const detail = await hhpandaMovieById(postId);
+    if (!detail) return null;
+    const movie = normalizeHhpandaItem(detail);
+    if (!movie) return null;
+    const episodes = normalizeHhpandaServers(detail);
+    if (episodes.length === 0) return null;
+    return { movie, episodes };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchHhpandaDetailRaw(slug) {
+  try {
+    const postId = await hhpandaFindPostIdBySlug(slug);
+    if (!postId) return null;
+    return await fetchHhpandaDetailRawById(postId);
+  } catch {
+    return null;
+  }
+}
+
+async function searchHhpandaItems(keyword, limit = 12) {
+  try {
+    const items = await hhpandaSearch(keyword, limit);
+    return items.map((it) => normalizeHhpandaItem(it)).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+async function fetchHhpandaCatalogMapped(page = 1, limit = 24) {
+  const raw = await hhpandaCatalog(page);
+  const allItems = (raw.items || []).map((it) => normalizeHhpandaItem(it)).filter(Boolean);
+  const items = allItems.slice(0, limit);
+  const totalItems = Number(raw.total) || allItems.length;
+  const totalPages = Math.max(1, Number(raw.pages) || 1);
+  return {
+    items,
+    cdnDomain: '',
+    pagination: {
+      totalItems,
+      totalItemsPerPage: Math.max(1, Math.ceil(totalItems / totalPages)),
+      currentPage: page,
+      totalPages,
+    },
+  };
+}
+
 async function fetchPhimApiDetailRaw(slug, ctx = null) {
   try {
     const url = `${PHIMAPI_BASE}/phim/${encodeURIComponent(slug)}`;
@@ -585,6 +742,7 @@ async function searchPhimApiRaw(keyword, page = 1, limit = 48, year = '', ctx = 
   const rawPag = raw?.data?.params?.pagination;
   return {
     items,
+    itemSlugs: new Set(items.map((item) => item.slug)),
     totalItems: rawPag?.totalItems ?? items.length,
     totalItemsPerPage: Math.max(1, Number(rawPag?.totalItemsPerPage) || limit),
     currentPage: rawPag?.currentPage ?? page,
@@ -601,6 +759,10 @@ function mapLangToListSlug(sortLang) {
 async function fetchPhimApiCatalog(searchParams, ctx = null) {
   const page = Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1);
   const limit = Math.min(64, Math.max(10, Number.parseInt(searchParams.get('limit') || '24', 10) || 24));
+
+  if ((searchParams.get('source') || '').trim().toLowerCase() === 'hhpanda') {
+    return fetchHhpandaCatalogMapped(page, limit);
+  }
 
   const list = (searchParams.get('list') || '').trim();
   if (VSMOV_ONLY_LIST_SLUGS.has(list)) {
@@ -696,13 +858,15 @@ async function fetchPhimApiCatalog(searchParams, ctx = null) {
 }
 
 async function handleTitleDetail(slug, ctx = null) {
-  const [phimRes, vsmovRes] = await Promise.allSettled([
+  const [phimRes, vsmovRes, hhpandaRes] = await Promise.allSettled([
     fetchPhimApiDetailRaw(slug, ctx),
     fetchVsmovDetailRaw(slug, ctx),
+    fetchHhpandaDetailRaw(slug),
   ]);
 
   let phimData = phimRes.status === 'fulfilled' ? phimRes.value : null;
   let vsmovData = vsmovRes.status === 'fulfilled' ? vsmovRes.value : null;
+  let hhpandaData = hhpandaRes.status === 'fulfilled' ? hhpandaRes.value : null;
 
   if (phimData && !vsmovData) {
     const query = phimData.movie.origin_name || phimData.movie.name;
@@ -728,9 +892,29 @@ async function handleTitleDetail(slug, ctx = null) {
     }
   }
 
-  if (!phimData && !vsmovData) return null;
+  if (!phimData && !vsmovData && !hhpandaData) return null;
 
-  const baseMovie = phimData ? { ...phimData.movie } : { ...vsmovData.movie };
+  const baseMovie = phimData
+    ? { ...phimData.movie }
+    : vsmovData
+      ? { ...vsmovData.movie }
+      : { ...hhpandaData.movie };
+
+  if (hhpandaData && baseMovie !== hhpandaData.movie) {
+    if (!baseMovie.content && hhpandaData.movie.content) baseMovie.content = hhpandaData.movie.content;
+    if (!baseMovie.poster_url && hhpandaData.movie.poster_url) {
+      baseMovie.poster_url = hhpandaData.movie.poster_url;
+    }
+    if (!baseMovie.thumb_url && hhpandaData.movie.thumb_url) {
+      baseMovie.thumb_url = hhpandaData.movie.thumb_url;
+    }
+    if (!baseMovie.episode_current && hhpandaData.movie.episode_current) {
+      baseMovie.episode_current = hhpandaData.movie.episode_current;
+    }
+    if (!baseMovie.category?.length && hhpandaData.movie.category?.length) {
+      baseMovie.category = hhpandaData.movie.category;
+    }
+  }
   if (phimData && vsmovData) {
     if (!baseMovie.content && vsmovData.movie.content) baseMovie.content = vsmovData.movie.content;
     if ((!baseMovie.tmdb || !baseMovie.tmdb.vote_average) && vsmovData.movie.tmdb) {
@@ -757,6 +941,24 @@ async function handleTitleDetail(slug, ctx = null) {
   }
 
   const episodes = [...(phimData ? phimData.episodes : []), ...vsmovServers];
+
+  if (!hhpandaData) {
+    const query = baseMovie.origin_name || baseMovie.name;
+    if (query) {
+      const candidates = await searchHhpandaItems(query, 8);
+      const match = candidates.find((cand) => isSameMovie(baseMovie, cand));
+      if (match?._id?.startsWith('hhpanda_')) {
+        hhpandaData = await fetchHhpandaDetailRawById(match._id.slice('hhpanda_'.length));
+      }
+    }
+  }
+
+  if (hhpandaData) {
+    if (/\b4k\b/i.test(hhpandaData.movie.quality || '')) {
+      baseMovie.quality = '4K';
+    }
+    episodes.push(...hhpandaData.episodes);
+  }
 
   return {
     status: true,
@@ -800,12 +1002,17 @@ async function handleFind(keyword, page = 1, limit = 48, year = '', ctx = null) 
   }
 
   const normalizedQuery = trimmed.toLowerCase();
-  const [phimSearchRes, vsmovSearchRes] = await Promise.allSettled([
+  const [phimSearchRes, vsmovSearchRes, hhpandaSearchRes] = await Promise.allSettled([
     searchPhimApiRaw(normalizedQuery, safePage, safeLimit, safeYear, ctx),
     safePage === 1 ? searchVsmovItems(normalizedQuery, Math.min(24, safeLimit), ctx) : Promise.resolve([]),
+    safePage === 1 ? searchHhpandaItems(normalizedQuery, Math.min(24, safeLimit)) : Promise.resolve([]),
   ]);
 
-  if (phimSearchRes.status === 'rejected' && vsmovSearchRes.status === 'rejected') {
+  if (
+    phimSearchRes.status === 'rejected' &&
+    vsmovSearchRes.status === 'rejected' &&
+    hhpandaSearchRes.status === 'rejected'
+  ) {
     throw phimSearchRes.reason;
   }
 
@@ -814,6 +1021,7 @@ async function handleFind(keyword, page = 1, limit = 48, year = '', ctx = null) 
       ? phimSearchRes.value
       : { items: [], totalItems: 0, totalItemsPerPage: safeLimit, currentPage: safePage };
   const vsmovItems = vsmovSearchRes.status === 'fulfilled' ? vsmovSearchRes.value : [];
+  const hhpandaItems = hhpandaSearchRes.status === 'fulfilled' ? hhpandaSearchRes.value : [];
 
   const mergedItems = [...phimSearch.items];
   for (const vItem of vsmovItems) {
@@ -824,6 +1032,22 @@ async function handleFind(keyword, page = 1, limit = 48, year = '', ctx = null) 
       }
     } else {
       mergedItems.push(vItem);
+    }
+  }
+
+  const mergedSlugs = new Set(mergedItems.map((item) => item.slug));
+  for (const hItem of hhpandaItems) {
+    const existing = mergedItems.find((pItem) => isSameMovie(pItem, hItem));
+    if (existing) {
+      if (/\b4k\b/i.test(hItem.quality || '')) {
+        existing.quality = '4K';
+      }
+      if (hItem.episode_current && !existing.episode_current) {
+        existing.episode_current = hItem.episode_current;
+      }
+    } else if (!mergedSlugs.has(hItem.slug)) {
+      mergedItems.push(hItem);
+      mergedSlugs.add(hItem.slug);
     }
   }
 
@@ -1021,6 +1245,64 @@ async function handleAssetProxy(request, parsedUrl, clientIp) {
   });
 }
 
+async function handleHhpandaEmbedRedirect(request, parsedUrl, clientIp) {
+  const secFetchSite = (request.headers.get('sec-fetch-site') || '').toLowerCase();
+  if (secFetchSite === 'cross-site') {
+    return new Response(null, { status: 403 });
+  }
+
+  const reqHost = (request.headers.get('host') || parsedUrl.host).toLowerCase();
+  const referer = request.headers.get('referer');
+  if (referer) {
+    try {
+      if (new URL(referer).host.toLowerCase() !== reqHost) {
+        return new Response(null, { status: 403 });
+      }
+    } catch {
+      return new Response(null, { status: 403 });
+    }
+  }
+
+  if (!checkRateLimit(clientIp, assetRateMap, ASSET_RATE_MAX_REQ)) {
+    return new Response(null, { status: 429 });
+  }
+
+  const token = parsedUrl.searchParams.get('k');
+  if (!token) return new Response(null, { status: 400 });
+
+  let decoded = '';
+  try {
+    decoded = decodeAssetToken(token);
+  } catch {
+    return new Response(null, { status: 400 });
+  }
+
+  const [tag, postId, epSlug, serverId, quality] = decoded.split('|');
+  if (
+    tag !== 'hp' ||
+    !/^\d{1,10}$/.test(postId || '') ||
+    !/^[a-zA-Z0-9_-]{1,40}$/.test(epSlug || '') ||
+    !/^[12]$/.test(serverId || '') ||
+    !HHPANDA_QUALITIES.has(quality || '')
+  ) {
+    return new Response(null, { status: 400 });
+  }
+
+  const play = await hhpandaPlay(postId, epSlug, serverId, quality).catch(() => null);
+  const embedUrl = play?.play?.url;
+  if (!embedUrl || !/^https:\/\//i.test(embedUrl)) {
+    return new Response(null, { status: 404 });
+  }
+
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: embedUrl,
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
 const MAX_POST_BODY_BYTES = 4096;
 const SESSION_TTL_SEC = 30 * 24 * 60 * 60;
 const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,24}$/;
@@ -1105,6 +1387,10 @@ export async function handleWebApiRequest(request, clientIp = 'local', ctx = nul
 
   if (cleanPath === '/asset') {
     return handleAssetProxy(request, parsedUrl, clientIp);
+  }
+
+  if (cleanPath === '/embed') {
+    return handleHhpandaEmbedRedirect(request, parsedUrl, clientIp);
   }
 
   if (!isAuthorizedClient(request)) {
