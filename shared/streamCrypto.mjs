@@ -375,6 +375,14 @@ export function buildHlsFrameHtml(proxyM3u8Url) {
 }
 
 export const SF_EMBED_HOSTS = new Set(['streamfree.vip', 'streamfreevip.vip']);
+
+export function isSfProxyHost(hostname) {
+  const host = String(hostname || '').toLowerCase();
+  if (!host) return false;
+  if (SF_EMBED_HOSTS.has(host)) return true;
+  return host.includes('donghuavip');
+}
+
 const SF_PROXY_PREFIX = '/api/v1/sf/';
 
 const SF_EMBED_SHIM = `<script>
@@ -382,17 +390,20 @@ const SF_EMBED_SHIM = `<script>
   var PREFIX = ${JSON.stringify(SF_PROXY_PREFIX)};
   var HOSTS = ['streamfree.vip', 'streamfreevip.vip'];
   var LOCAL_PREFIXES = ['/public/', '/hls/', '/heatmap', '/reportaproblem', '/devtool'];
-  function toProxy(abs){
-    var host = abs.hostname.toLowerCase();
-    if (HOSTS.indexOf(host) === -1) host = (window.__SF_HOST__ || 'streamfree.vip').toLowerCase();
+  function isProxyHost(host){
+    if (HOSTS.indexOf(host) !== -1) return true;
+    return host.indexOf('donghuavip') !== -1;
+  }
+  function toProxy(abs, useRealHost){
+    var host = useRealHost ? abs.hostname.toLowerCase() : (window.__SF_HOST__ || 'streamfree.vip').toLowerCase();
     return PREFIX + host + '/' + abs.pathname.replace(/^\\/+/, '') + abs.search;
   }
   window.__sfMapUrl = function(u){
     try {
       var abs = new URL(String(u), location.href);
-      if (HOSTS.indexOf(abs.hostname.toLowerCase()) !== -1) return toProxy(abs);
+      if (isProxyHost(abs.hostname.toLowerCase())) return toProxy(abs, true);
       if (abs.origin === location.origin && LOCAL_PREFIXES.some(function(p){ return abs.pathname === p || abs.pathname.indexOf(p) === 0; })) {
-        return toProxy(abs);
+        return toProxy(abs, false);
       }
     } catch(e){}
     return u;
@@ -473,10 +484,25 @@ const SF_APP_WRAP_HEAD = `(function(){
     set: function(t, p, v){ t[p] = v; return true; },
     has: function(t, p){ return p in t; }
   });
-  (function(window, globalThis, document){
+  var __OrigFunction = __realGlobal.Function;
+  var __functionProxy = new Proxy(__OrigFunction, {
+    construct: function(target, args){
+      if (args && args.length === 1 && typeof args[0] === 'string' && args[0].indexOf('location.hostname') !== -1) {
+        return function(){ return __host; };
+      }
+      return Reflect.construct(target, args);
+    },
+    apply: function(target, thisArg, args){
+      if (args && args.length === 1 && typeof args[0] === 'string' && args[0].indexOf('location.hostname') !== -1) {
+        return function(){ return __host; };
+      }
+      return Reflect.apply(target, thisArg, args);
+    }
+  });
+  (function(window, globalThis, document, Function){
 `;
 const SF_APP_WRAP_TAIL = `
-  })(__proxy, __proxy, __docProxy);
+  })(__proxy, __proxy, __docProxy, __functionProxy);
 })();`;
 
 export function buildSfEmbedHtml(rawHtml, { host, path }) {

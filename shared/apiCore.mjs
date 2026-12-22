@@ -22,6 +22,7 @@ import {
   buildFrameWrapperHtml,
   buildHlsFrameHtml,
   buildSfEmbedHtml,
+  isSfProxyHost,
   isSafeUpstreamUrl,
   rewriteHlsManifest,
   signStreamToken,
@@ -1833,7 +1834,7 @@ async function handleSfProxy(request, parsedUrl, clientIp) {
   if (slash <= 0) return new Response(null, { status: 400 });
   const host = cleanPath.slice(0, slash).toLowerCase();
   const rest = cleanPath.slice(slash + 1);
-  if (!SF_EMBED_HOSTS.has(host) || !rest) {
+  if (!isSfProxyHost(host) || !rest) {
     return new Response(null, { status: 404 });
   }
 
@@ -1847,12 +1848,16 @@ async function handleSfProxy(request, parsedUrl, clientIp) {
     body = buf;
   }
 
+  const isEmbedHost = SF_EMBED_HOSTS.has(host);
   const headers = {
     Accept: request.headers.get('accept') || '*/*',
     'Accept-Language': request.headers.get('accept-language') || 'vi-VN,vi;q=0.9,en;q=0.8',
     'User-Agent': BROWSER_USER_AGENT,
-    Referer: `https://${host}/`,
+    Referer: isEmbedHost ? `https://${host}/` : 'https://streamfree.vip/',
   };
+  if (!isEmbedHost) {
+    headers.Origin = 'https://streamfree.vip';
+  }
   const range = request.headers.get('range');
   if (range) headers.Range = range;
   const contentType = request.headers.get('content-type');
